@@ -139,7 +139,7 @@ function play(v){
     // Direct MP4 (e.g. RedGIFs) proxied through this server.
     document.getElementById('framewrap').innerHTML = `<video controls autoplay playsinline loop src="/proxy?url=${encodeURIComponent(v.file)}" style="position:absolute;inset:0;width:100%;height:100%;background:#000"></video>`;
     document.getElementById('mnote').innerHTML = `Ye video <b>SANGOONED ke apne server</b> se chal rahi hai — is ke liye koi VPN nahi chahiye.`;
-  } else if ((v.source === 'XVideos' || v.source === 'XNXX') && v.pagePath) {
+  } else if (v.pagePath) {
     // XVideos/XNXX streams are proxied through this server — they play
     // inside SANGOONED itself, no VPN needed.
     document.getElementById('framewrap').innerHTML = `<video controls autoplay playsinline src="/api/stream?site=${v.source.toLowerCase()}&path=${encodeURIComponent(v.pagePath)}" style="position:absolute;inset:0;width:100%;height:100%;background:#000"></video>`;

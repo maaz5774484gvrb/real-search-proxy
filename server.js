@@ -104,6 +104,7 @@ async function searchPornhub(q, page) {
     total: (d.videos || []).length,
     results: (d.videos || []).map(v => ({
       source: 'Pornhub', id: String(v.video_id), title: v.title, url: v.url,
+      pagePath: '/view_video.php?viewkey=' + v.video_id,
       embedUrl: `https://www.pornhub.com/embed/${v.video_id}`,
       duration: v.duration || '', views: v.views || 0,
       rating: v.rating ? Math.round(parseFloat(v.rating)) : null,
@@ -180,26 +181,45 @@ async function searchXnxx(q, page) {
   return { total: results.length, results };
 }
 
-// Resolve an XVideos/XNXX page to its direct MP4 and hand off to /proxy.
+// Extractors for direct MP4s from a fetched video page.
+function extractSetVideo(h) {
+  const m = h && (h.match(/setVideoUrlHigh\('([^']+)'\)/) || h.match(/setVideoUrlLow\('([^']+)'\)/));
+  return m ? m[1] : null;
+}
+function extractPhn(h) {
+  // Aylo network (Pornhub/RedTube): page embeds signed ev.phncdn.com MP4s.
+  if (!h) return null;
+  const links = [...h.matchAll(/https:\/\/ev\.phncdn\.com\/[^"'\\]+\.mp4\?[^"'\\]+/g)]
+    .map(x => x[0].replace(/&amp;/g, '&'));
+  if (!links.length) return null;
+  const score = u => { const q = u.match(/(\d+)P_/); return q ? parseInt(q[1], 10) : 0; };
+  links.sort((a, b) => Math.abs(score(a) - 720) - Math.abs(score(b) - 720));
+  return links[0];
+}
+
+// Resolve a video page to its direct MP4 and hand off to /proxy.
+// EPorner is intentionally absent: its file server refuses every
+// server-side fetch (403 / authorization), so it stays embed-only.
 async function handleStream(req, res, params) {
   const site = (params.get('site') || 'xvideos').toLowerCase();
   const p = params.get('path') || '';
   const conf = {
-    xvideos: { host: 'https://www.xvideos.com', re: /^\/video\.[a-z0-9]+\/[a-z0-9_]+$/ },
-    xnxx: { host: 'https://www.xnxx.com', re: /^\/video-[a-z0-9]+\/[a-z0-9_.]+$/ },
+    xvideos: { host: 'https://www.xvideos.com', re: /^\/video\.[a-z0-9]+\/[a-z0-9_]+$/, extract: extractSetVideo },
+    xnxx: { host: 'https://www.xnxx.com', re: /^\/video-[a-z0-9]+\/[a-z0-9_.]+$/, extract: extractSetVideo },
+    pornhub: { host: 'https://www.pornhub.com', re: /^\/view_video\.php\?viewkey=[a-z0-9]+$/, extract: extractPhn },
+    // RedTube intentionally absent: its /media/ URLs are session-bound and
+    // refuse datacenter requests (tested: redirect-to-home, then timeout).
   }[site];
   if (!conf || !conf.re.test(p)) return sendJson(res, 400, { ok: false, error: 'Bad site/path' });
   const pageUrl = conf.host + p;
-  const findStream = h => h && (h.match(/setVideoUrlHigh\('([^']+)'\)/) || h.match(/setVideoUrlLow\('([^']+)'\)/));
-  let m = findStream(await fetchText(pageUrl).catch(() => ''));
-  if (!m) {
-    // Some hosts serve stripped markup to Node's fetch fingerprint but the
-    // full page to curl (verified live). Fall back to curl for this fetch.
-    const html2 = await fetchViaCurl(pageUrl).catch(() => '');
-    m = findStream(html2);
+  let found = null;
+  for (const getter of [fetchText, fetchViaCurl]) {
+    const html = await getter(pageUrl).catch(() => '');
+    found = conf.extract(html);
+    if (found) break;
   }
-  if (!m) return sendJson(res, 404, { ok: false, error: 'Stream not found on page' });
-  res.writeHead(302, { Location: '/proxy?url=' + encodeURIComponent(m[1]) });
+  if (!found) return sendJson(res, 404, { ok: false, error: 'Stream not found on page' });
+  res.writeHead(302, { Location: '/proxy?url=' + encodeURIComponent(found) });
   res.end();
 }
 
