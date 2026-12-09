@@ -215,6 +215,7 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/health') return sendJson(res, 200, { ok: true, service: 'real-search-proxy' });
     if (u.pathname === '/api/search') return await handleSearch(req, res, u.searchParams);
     if (u.pathname === '/api/latest') return await handleLatest(req, res, u.searchParams);
+    if (u.pathname === '/api/myip') { const info = await fetchJson('https://ipinfo.io/json'); return sendJson(res, 200, { ok: true, serverLocation: info }); }
     if (u.pathname === '/api/thumb' || u.pathname === '/proxy') return await handleProxy(req, res, u.searchParams);
     if (u.pathname === '/watch') return handleWatch(req, res, u.searchParams);
     // Root: the full search site UI.
