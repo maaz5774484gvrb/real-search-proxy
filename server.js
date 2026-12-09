@@ -70,8 +70,13 @@ async function searchEporner(q, page, order = 'top-weekly') {
   return {
     total: d.total_count || 0,
     results: (d.videos || []).map(v => ({
-      source: 'EPorner', id: String(v.id), title: v.title, url: v.url,
-      embedUrl: v.embed || `https://www.eporner.com/embed/${v.id}/`,
+      source: 'EPorner', id: String(v.id), title: v.title,
+      // pt.eporner.com mirror: opens without VPN on the user's network
+      // (user-supplied; embed player verified served from that host).
+      // EPorner stays embed-only: its file server refuses server-side
+      // fetches (403), so playback is via the mirror embed in-browser.
+      url: (v.url || '').replace('www.eporner.com', 'pt.eporner.com'),
+      embedUrl: (v.embed || `https://www.eporner.com/embed/${v.id}/`).replace('www.eporner.com', 'pt.eporner.com'),
       duration: v.length_min || '', views: v.views || 0,
       rating: v.rate ? Math.round(parseFloat(v.rate) * 20) : null, // 5-star -> %
       thumb: v.default_thumb ? v.default_thumb.src : null,
