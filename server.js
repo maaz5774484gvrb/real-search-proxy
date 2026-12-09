@@ -104,7 +104,9 @@ async function searchPornhub(q, page) {
     total: (d.videos || []).length,
     results: (d.videos || []).map(v => ({
       source: 'Pornhub', id: String(v.video_id), title: v.title, url: v.url,
-      pagePath: '/view_video.php?viewkey=' + v.video_id,
+      // No pagePath: Pornhub's CDN rejects its own signed MP4 links from
+      // datacenter IPs (HTTP 410, verified live on the codespace), so
+      // Pornhub stays embed-only like RedTube and EPorner.
       embedUrl: `https://www.pornhub.com/embed/${v.video_id}`,
       duration: v.duration || '', views: v.views || 0,
       rating: v.rating ? Math.round(parseFloat(v.rating)) : null,
