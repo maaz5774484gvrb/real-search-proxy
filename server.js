@@ -14,6 +14,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { execFile } = require('child_process');
 const { URL } = require('url');
 
 const PORT = process.env.PORT || 8080;
@@ -38,6 +39,14 @@ function sendJson(res, code, obj) {
     'Content-Length': Buffer.byteLength(body),
   });
   res.end(body);
+}
+
+function fetchViaCurl(url) {
+  return new Promise((resolve, reject) => {
+    execFile('curl', ['-s', '-L', '--max-time', '25', '-A', UA, url],
+      { maxBuffer: 8 * 1024 * 1024 },
+      (err, stdout) => err ? reject(err) : resolve(stdout));
+  });
 }
 
 async function fetchText(url, extraHeaders = {}) {
@@ -177,8 +186,15 @@ async function handleStream(req, res, params) {
     xnxx: { host: 'https://www.xnxx.com', re: /^\/video-[a-z0-9]+\/[a-z0-9_.]+$/ },
   }[site];
   if (!conf || !conf.re.test(p)) return sendJson(res, 400, { ok: false, error: 'Bad site/path' });
-  const html = await fetchText(conf.host + p);
-  const m = html.match(/setVideoUrlHigh\('([^']+)'\)/) || html.match(/setVideoUrlLow\('([^']+)'\)/);
+  const pageUrl = conf.host + p;
+  const findStream = h => h && (h.match(/setVideoUrlHigh\('([^']+)'\)/) || h.match(/setVideoUrlLow\('([^']+)'\)/));
+  let m = findStream(await fetchText(pageUrl).catch(() => ''));
+  if (!m) {
+    // Some hosts serve stripped markup to Node's fetch fingerprint but the
+    // full page to curl (verified live). Fall back to curl for this fetch.
+    const html2 = await fetchViaCurl(pageUrl).catch(() => '');
+    m = findStream(html2);
+  }
   if (!m) return sendJson(res, 404, { ok: false, error: 'Stream not found on page' });
   res.writeHead(302, { Location: '/proxy?url=' + encodeURIComponent(m[1]) });
   res.end();
