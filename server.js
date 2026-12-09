@@ -22,7 +22,7 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 // Hosts the /proxy endpoint is allowed to fetch from (suffix match).
 // Override with ALLOW_HOSTS=example.com,other.com
 const ALLOW_HOSTS = (process.env.ALLOW_HOSTS ||
-  'eporner.com,redtube.com,rdtcdn.com,pornhub.com,phncdn.com,xvideos.com,xvideos-cdn.com'
+  'eporner.com,redtube.com,rdtcdn.com,pornhub.com,phncdn.com,xvideos.com,xvideos-cdn.com,xnxx.com,xnxx-cdn.com'
 ).split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 
 function hostAllowed(hostname) {
@@ -138,30 +138,65 @@ async function searchXvideos(q, page) {
   return { total: results.length, results };
 }
 
-// Resolve an XVideos page to its direct MP4 and hand off to /proxy.
+// XNXX is XVideos' sister site — identical page structure, same trick works.
+async function searchXnxx(q, page) {
+  if (!q && page > 1) return { total: 0, results: [] };
+  const url = q
+    ? `https://www.xnxx.com/search/${encodeURIComponent(q)}/${page - 1}`
+    : 'https://www.xnxx.com/';
+  const html = await fetchText(url);
+  const re = /href="(\/video-[a-z0-9]+\/[a-z0-9_.]+)"[^>]*><img[^>]*data-src="([^"]+)"[\s\S]{0,1000}?title="([^"]+)"/g;
+  const results = [];
+  let m;
+  while ((m = re.exec(html)) && results.length < 24) {
+    const seg = html.slice(m.index, m.index + 1800);
+    const vm = seg.match(/([\d.]+[MK]?)\s*<span class="icon-f icf-eye">/);
+    const dm = seg.match(/(\d+\s*min|\d+\s*sec|\d+:\d+)/);
+    results.push({
+      source: 'XNXX',
+      id: m[1].split('/')[1].replace('video-', ''),
+      title: m[3].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'"),
+      url: 'https://www.xnxx.com' + m[1],
+      embedUrl: null,
+      pagePath: m[1],
+      duration: dm ? dm[1] : '',
+      views: parseViews(vm && vm[1]),
+      rating: null,
+      thumb: m[2],
+    });
+  }
+  return { total: results.length, results };
+}
+
+// Resolve an XVideos/XNXX page to its direct MP4 and hand off to /proxy.
 async function handleStream(req, res, params) {
+  const site = (params.get('site') || 'xvideos').toLowerCase();
   const p = params.get('path') || '';
-  if (!/^\/video\.[a-z0-9]+\/[a-z0-9_]+$/.test(p)) return sendJson(res, 400, { ok: false, error: 'Bad path' });
-  const html = await fetchText('https://www.xvideos.com' + p);
+  const conf = {
+    xvideos: { host: 'https://www.xvideos.com', re: /^\/video\.[a-z0-9]+\/[a-z0-9_]+$/ },
+    xnxx: { host: 'https://www.xnxx.com', re: /^\/video-[a-z0-9]+\/[a-z0-9_.]+$/ },
+  }[site];
+  if (!conf || !conf.re.test(p)) return sendJson(res, 400, { ok: false, error: 'Bad site/path' });
+  const html = await fetchText(conf.host + p);
   const m = html.match(/setVideoUrlHigh\('([^']+)'\)/) || html.match(/setVideoUrlLow\('([^']+)'\)/);
   if (!m) return sendJson(res, 404, { ok: false, error: 'Stream not found on page' });
   res.writeHead(302, { Location: '/proxy?url=' + encodeURIComponent(m[1]) });
   res.end();
 }
 
-const SOURCES = { eporner: searchEporner, redtube: searchRedtube, pornhub: searchPornhub, xvideos: searchXvideos };
+const SOURCES = { eporner: searchEporner, redtube: searchRedtube, pornhub: searchPornhub, xvideos: searchXvideos, xnxx: searchXnxx };
 
 // Latest videos for the home page (no query). EPorner supports order=latest
 // with an empty query; RedTube returns newest with an empty search. Pornhub's
 // API returns nothing for an empty search, so it is not part of the home feed.
 async function handleLatest(req, res, params) {
   const page = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
-  const settled = await Promise.allSettled([searchEporner('', page, 'latest'), searchRedtube('', page), searchXvideos('', page)]);
+  const settled = await Promise.allSettled([searchEporner('', page, 'latest'), searchRedtube('', page), searchXvideos('', page), searchXnxx('', page)]);
   const failedSources = [];
   let total = 0; const buckets = [];
   settled.forEach((s, i) => {
     if (s.status === 'fulfilled') { total += s.value.total || 0; buckets.push(s.value.results); }
-    else failedSources.push(['eporner', 'redtube', 'xvideos'][i]);
+    else failedSources.push(['eporner', 'redtube', 'xvideos', 'xnxx'][i]);
   });
   const merged = [];
   for (let i = 0; ; i++) {
