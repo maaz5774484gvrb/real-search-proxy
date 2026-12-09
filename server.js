@@ -52,8 +52,8 @@ async function fetchJson(url) {
 
 // ---------- Search sources (all verified live, no API key needed) ----------
 
-async function searchEporner(q, page) {
-  const u = `https://www.eporner.com/api/v2/video/search/?query=${encodeURIComponent(q)}&per_page=10&page=${page}&thumbsize=medium&order=top-weekly&gay=0&lq=1&format=json`;
+async function searchEporner(q, page, order = 'top-weekly') {
+  const u = `https://www.eporner.com/api/v2/video/search/?query=${encodeURIComponent(q)}&per_page=10&page=${page}&thumbsize=medium&order=${order}&gay=0&lq=1&format=json`;
   const d = await fetchJson(u);
   return {
     total: d.total_count || 0,
@@ -102,6 +102,28 @@ async function searchPornhub(q, page) {
 
 const SOURCES = { eporner: searchEporner, redtube: searchRedtube, pornhub: searchPornhub };
 
+// Latest videos for the home page (no query). EPorner supports order=latest
+// with an empty query; RedTube returns newest with an empty search. Pornhub's
+// API returns nothing for an empty search, so it is not part of the home feed.
+async function handleLatest(req, res, params) {
+  const page = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
+  const settled = await Promise.allSettled([searchEporner('', page, 'latest'), searchRedtube('', page)]);
+  const failedSources = [];
+  let total = 0; const buckets = [];
+  settled.forEach((s, i) => {
+    if (s.status === 'fulfilled') { total += s.value.total || 0; buckets.push(s.value.results); }
+    else failedSources.push(['eporner', 'redtube'][i]);
+  });
+  const merged = [];
+  for (let i = 0; ; i++) {
+    let added = false;
+    for (const b of buckets) if (b[i]) { merged.push(b[i]); added = true; }
+    if (!added) break;
+  }
+  for (const r of merged) if (r.thumb) r.thumb = `/api/thumb?url=${encodeURIComponent(r.thumb)}`;
+  sendJson(res, 200, { ok: true, mode: 'latest', page, totalCount: total, failedSources, count: merged.length, results: merged });
+}
+
 async function handleSearch(req, res, params) {
   const q = (params.get('q') || '').trim();
   if (!q) return sendJson(res, 400, { ok: false, error: 'Missing q' });
@@ -123,7 +145,7 @@ async function handleSearch(req, res, params) {
     if (!added) break;
   }
   // Rewrite thumbs to go through this proxy, so they load on blocked networks.
-  const base = `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`;
+  const base = ''; // relative thumb URLs: correct behind any proxy (Codespaces, Render, etc.)
   for (const r of merged) if (r.thumb) r.thumb = `${base}/api/thumb?url=${encodeURIComponent(r.thumb)}`;
   sendJson(res, 200, { ok: true, query: q, page, totalCount: total, failedSources, count: merged.length, results: merged });
 }
@@ -192,6 +214,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (u.pathname === '/health') return sendJson(res, 200, { ok: true, service: 'real-search-proxy' });
     if (u.pathname === '/api/search') return await handleSearch(req, res, u.searchParams);
+    if (u.pathname === '/api/latest') return await handleLatest(req, res, u.searchParams);
     if (u.pathname === '/api/thumb' || u.pathname === '/proxy') return await handleProxy(req, res, u.searchParams);
     if (u.pathname === '/watch') return handleWatch(req, res, u.searchParams);
     // Root: the full search site UI.
