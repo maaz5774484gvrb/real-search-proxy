@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Real Search — EPorner + Pornhub + RedTube</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;background:#0f0f12;color:#eee;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  header{position:sticky;top:0;background:#17171c;border-bottom:1px solid #26262e;padding:12px 14px;z-index:5}
+  h1{font-size:17px;margin:0 0 10px} h1 span{color:#ff5c8a}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  input[type=text]{flex:1;min-width:160px;padding:11px 12px;border-radius:10px;border:1px solid #333;background:#0f0f12;color:#fff;font-size:15px}
+  select,button{padding:11px 12px;border-radius:10px;border:1px solid #333;background:#232329;color:#fff;font-size:14px;cursor:pointer}
+  button.primary{background:#ff5c8a;border-color:#ff5c8a;font-weight:600}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .chip{padding:7px 11px;border-radius:999px;background:#232329;border:1px solid #333;cursor:pointer;font-size:13px}
+  main{padding:14px;max-width:1200px;margin:0 auto}
+  #status{color:#aaa;font-size:14px;margin:6px 0 14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+  .card{background:#17171c;border:1px solid #26262e;border-radius:12px;overflow:hidden}
+  .card img{width:100%;height:150px;object-fit:cover;display:block;background:#222}
+  .card .b{padding:10px}
+  .card h3{font-size:14px;margin:0 0 6px;line-height:1.35;min-height:38px}
+  .meta{color:#9a9aa5;font-size:12px;display:flex;gap:8px;flex-wrap:wrap}
+  .src{display:inline-block;background:#2b2b33;border-radius:6px;padding:2px 7px;font-size:11px;color:#ffb3c6}
+  .play{margin-top:9px;width:100%;background:#ff5c8a;border:none;color:#fff;padding:9px;border-radius:8px;font-weight:600;cursor:pointer}
+  #more{margin:18px auto;display:none}
+  /* age gate */
+  #gate{position:fixed;inset:0;background:rgba(5,5,8,.97);z-index:50;display:flex;align-items:center;justify-content:center;padding:20px}
+  #gate .box{max-width:420px;text-align:center;background:#17171c;border:1px solid #2c2c35;padding:26px;border-radius:16px}
+  #gate button{background:#ff5c8a;border:none;color:#fff;padding:12px 20px;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;width:100%}
+  /* player modal */
+  #modal{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:60;display:none;align-items:flex-start;justify-content:center;padding:18px;overflow:auto}
+  #modal .box{width:min(920px,100%);background:#141419;border:1px solid #2c2c35;border-radius:14px;padding:14px}
+  #modal h3{margin:2px 0 10px;font-size:15px;padding-right:36px}
+  .framewrap{position:relative;padding-top:56.25%;background:#000;border-radius:10px;overflow:hidden}
+  .framewrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  #close{float:right;background:#232329;border:1px solid #333;color:#fff;border-radius:8px;padding:6px 11px;cursor:pointer}
+  .note{color:#9a9aa5;font-size:13px;margin-top:10px;line-height:1.5}
+  a{color:#ff8fab}
+</style>
+</head>
+<body>
+<div id="gate">
+  <div class="box">
+    <h2>18+ Only</h2>
+    <p class="note">Ye adult search site hai. Aage barhne ke liye confirm karo ke tum 18 saal ya us se zyada ke ho.</p>
+    <button id="enter">I am 18 or older — Enter</button>
+  </div>
+</div>
+
+<header>
+  <h1>Real <span>Search</span> — EPorner · Pornhub · RedTube</h1>
+  <div class="row">
+    <input type="text" id="q" placeholder="Search: performer name ya keyword likho..." />
+    <select id="site">
+      <option value="all">All sites</option>
+      <option value="eporner">EPorner</option>
+      <option value="pornhub">Pornhub</option>
+      <option value="redtube">RedTube</option>
+    </select>
+    <button class="primary" id="go">Search</button>
+  </div>
+  <div class="chips">
+    <span class="chip" data-q="Mia Khalifa">Mia Khalifa</span>
+    <span class="chip" data-q="Lana Rhoades">Lana Rhoades</span>
+    <span class="chip" data-q="Angela White">Angela White</span>
+    <span class="chip" data-q="beach">beach</span>
+  </div>
+</header>
+
+<main>
+  <div id="status">Search karke dekho — teeno sites se asal results aayenge.</div>
+  <div class="grid" id="grid"></div>
+  <button id="more">Load more</button>
+</main>
+
+<div id="modal">
+  <div class="box">
+    <button id="close">✕ Close</button>
+    <h3 id="mtitle"></h3>
+    <div class="framewrap" id="framewrap"></div>
+    <p class="note" id="mnote"></p>
+  </div>
+</div>
+
+<script>
+let page = 1, lastQ = '', lastSite = 'all';
+const grid = document.getElementById('grid');
+const statusEl = document.getElementById('status');
+const moreBtn = document.getElementById('more');
+
+if (sessionStorage.getItem('adult') === '1') document.getElementById('gate').style.display = 'none';
+document.getElementById('enter').onclick = () => { sessionStorage.setItem('adult','1'); document.getElementById('gate').style.display='none'; };
+
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+async function search(reset=true){
+  const q = document.getElementById('q').value.trim();
+  if(!q){ statusEl.textContent = 'Pehle kuch likho — naam ya keyword.'; return; }
+  if(reset){ page = 1; grid.innerHTML=''; }
+  lastQ = q; lastSite = document.getElementById('site').value;
+  statusEl.textContent = 'Search ho rahi hai...';
+  moreBtn.style.display='none';
+  try{
+    const r = await fetch(`/api/search?q=${encodeURIComponent(q)}&site=${lastSite}&page=${page}`);
+    const d = await r.json();
+    if(!d.ok) throw new Error(d.error||'error');
+    if(reset) statusEl.textContent = `${d.totalCount.toLocaleString()} results mile — ${d.count} dikh rahe hain` + (d.failedSources.length? ` (ye source fail hue: ${d.failedSources.join(', ')})` : '');
+    if(!d.results.length && reset){ statusEl.textContent = 'Koi result nahi mila. Kuch aur likh kar dekho.'; return; }
+    for(const v of d.results){
+      const card = document.createElement('div'); card.className='card';
+      card.innerHTML = `${v.thumb?`<img loading="lazy" src="${esc(v.thumb)}" alt="">`:''}
+        <div class="b"><span class="src">${esc(v.source)}</span>
+        <h3>${esc(v.title)}</h3>
+        <div class="meta"><span>⏱ ${esc(v.duration||'')}</span>${v.rating?`<span>★ ${v.rating}%</span>`:''}<span>👁 ${Number(v.views||0).toLocaleString()}</span></div>
+        <button class="play">▶ Play here</button></div>`;
+      card.querySelector('.play').onclick = () => play(v);
+      grid.appendChild(card);
+    }
+    if(d.results.length >= 10) moreBtn.style.display='block';
+  }catch(e){ statusEl.textContent = 'Search fail ho gayi — server band ho sakta hai. Thodi der baad phir try karo.'; }
+}
+
+function play(v){
+  document.getElementById('mtitle').textContent = v.title;
+  document.getElementById('framewrap').innerHTML = `<iframe src="${esc(v.embedUrl)}" allowfullscreen scrolling="no"></iframe>`;
+  document.getElementById('mnote').innerHTML = `Player ${esc(v.source)} ka official embed hai. Agar blank rahe to is network par ${esc(v.source)} block hai — <a href="${esc(v.url)}" target="_blank" rel="noopener">asal page khol kar dekho</a>.`;
+  document.getElementById('modal').style.display='flex';
+}
+document.getElementById('close').onclick = () => { document.getElementById('modal').style.display='none'; document.getElementById('framewrap').innerHTML=''; };
+document.getElementById('go').onclick = () => search(true);
+document.getElementById('q').addEventListener('keydown', e => { if(e.key==='Enter') search(true); });
+document.querySelectorAll('.chip').forEach(c => c.onclick = () => { document.getElementById('q').value = c.dataset.q; search(true); });
+moreBtn.onclick = () => { page++; document.getElementById('q').value = lastQ; document.getElementById('site').value = lastSite; search(false); };
+</script>
+</body>
+</html>
