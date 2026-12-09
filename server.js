@@ -43,7 +43,10 @@ function sendJson(res, code, obj) {
 
 function fetchViaCurl(url) {
   return new Promise((resolve, reject) => {
-    execFile('curl', ['-s', '-L', '--max-time', '25', '-A', UA, url],
+    // NOTE: no browser User-Agent here on purpose — from datacenter IPs,
+    // XVideos/XNXX serve a stripped page to browser UAs, but the full page
+    // (with stream URLs) to curl's default UA. Verified live in codespace.
+    execFile('curl', ['-s', '-L', '--max-time', '25', url],
       { maxBuffer: 8 * 1024 * 1024 },
       (err, stdout) => err ? reject(err) : resolve(stdout));
   });
