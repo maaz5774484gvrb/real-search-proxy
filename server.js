@@ -84,24 +84,6 @@ async function searchEporner(q, page, order = 'top-weekly') {
   };
 }
 
-async function searchRedtube(q, page) {
-  const u = `https://api.redtube.com/?data=redtube.Videos.searchVideos&search=${encodeURIComponent(q)}&output=json&page=${page}`;
-  const d = await fetchJson(u);
-  return {
-    total: (d.videos || []).length,
-    results: (d.videos || []).map(w => {
-      const v = w.video || {};
-      return {
-        source: 'RedTube', id: String(v.video_id), title: v.title, url: v.url,
-        embedUrl: v.embed_url || `https://embed.redtube.com/?id=${v.video_id}`,
-        duration: v.duration || '', views: v.views || 0,
-        rating: v.rating ? Math.round(parseFloat(v.rating)) : null,
-        thumb: v.default_thumb || v.thumb || null,
-      };
-    }),
-  };
-}
-
 async function searchPornhub(q, page) {
   const u = `https://www.pornhub.com/webmasters/search?id=1337&search=${encodeURIComponent(q)}&page=${page}`;
   const d = await fetchJson(u);
@@ -269,19 +251,19 @@ async function searchRedgifs(q, page) {
   };
 }
 
-const SOURCES = { eporner: searchEporner, redtube: searchRedtube, pornhub: searchPornhub, xvideos: searchXvideos, xnxx: searchXnxx, redgifs: searchRedgifs };
+const SOURCES = { eporner: searchEporner, pornhub: searchPornhub, xvideos: searchXvideos, xnxx: searchXnxx, redgifs: searchRedgifs };
 
 // Latest videos for the home page (no query). EPorner supports order=latest
 // with an empty query; RedTube returns newest with an empty search. Pornhub's
 // API returns nothing for an empty search, so it is not part of the home feed.
 async function handleLatest(req, res, params) {
   const page = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
-  const settled = await Promise.allSettled([searchEporner('', page, 'latest'), searchRedtube('', page), searchXvideos('', page), searchXnxx('', page)]);
+  const settled = await Promise.allSettled([searchEporner('', page, 'latest'), searchXvideos('', page), searchXnxx('', page)]);
   const failedSources = [];
   let total = 0; const buckets = [];
   settled.forEach((s, i) => {
     if (s.status === 'fulfilled') { total += s.value.total || 0; buckets.push(s.value.results); }
-    else failedSources.push(['eporner', 'redtube', 'xvideos', 'xnxx'][i]);
+    else failedSources.push(['eporner', 'xvideos', 'xnxx'][i]);
   });
   const merged = [];
   for (let i = 0; ; i++) {
