@@ -22,7 +22,7 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 // Hosts the /proxy endpoint is allowed to fetch from (suffix match).
 // Override with ALLOW_HOSTS=example.com,other.com
 const ALLOW_HOSTS = (process.env.ALLOW_HOSTS ||
-  'eporner.com,redtube.com,rdtcdn.com,pornhub.com,phncdn.com,xvideos.com,xvideos-cdn.com,xnxx.com,xnxx-cdn.com'
+  'eporner.com,redtube.com,rdtcdn.com,pornhub.com,phncdn.com,xvideos.com,xvideos-cdn.com,xnxx.com,xnxx-cdn.com,redgifs.com'
 ).split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 
 function hostAllowed(hostname) {
@@ -184,7 +184,43 @@ async function handleStream(req, res, params) {
   res.end();
 }
 
-const SOURCES = { eporner: searchEporner, redtube: searchRedtube, pornhub: searchPornhub, xvideos: searchXvideos, xnxx: searchXnxx };
+// RedGIFs: their API token is bound to the requesting device/IP, so the
+// token is requested and used by THIS server (stable IP), cached in memory.
+let rgToken = null, rgTokenTime = 0;
+async function redgifsToken(force = false) {
+  if (!force && rgToken && Date.now() - rgTokenTime < 50 * 60 * 1000) return rgToken;
+  const d = await fetchJson('https://api.redgifs.com/v2/auth/temporary');
+  rgToken = d.token; rgTokenTime = Date.now();
+  return rgToken;
+}
+async function searchRedgifs(q, page) {
+  if (!q) return { total: 0, results: [] };
+  const call = async () => {
+    const t = await redgifsToken();
+    const u = `https://api.redgifs.com/v2/gifs/search?search_text=${encodeURIComponent(q)}&order=trending&count=20&page=${page}`;
+    const r = await fetch(u, { headers: { 'User-Agent': UA, 'Authorization': 'Bearer ' + t } });
+    if (r.status === 401) { const e = new Error('RG401'); e.code = 'RG401'; throw e; }
+    if (!r.ok) throw new Error('Upstream HTTP ' + r.status);
+    return r.json();
+  };
+  let d;
+  try { d = await call(); }
+  catch (e) { if (e.code === 'RG401') { await redgifsToken(true); d = await call(); } else throw e; }
+  return {
+    total: d.total || 0,
+    results: (d.gifs || []).map(g => ({
+      source: 'RedGIFs', id: g.id,
+      title: (g.tags && g.tags.length ? g.tags.slice(0, 4).join(' · ') : g.id),
+      url: 'https://www.redgifs.com/watch/' + g.id,
+      embedUrl: 'https://www.redgifs.com/ifr/' + g.id,
+      file: (g.urls && (g.urls.hd || g.urls.sd)) || null,
+      duration: g.duration || '', views: g.views || 0, rating: null,
+      thumb: (g.urls && (g.urls.poster || g.urls.thumbnail)) || null,
+    })),
+  };
+}
+
+const SOURCES = { eporner: searchEporner, redtube: searchRedtube, pornhub: searchPornhub, xvideos: searchXvideos, xnxx: searchXnxx, redgifs: searchRedgifs };
 
 // Latest videos for the home page (no query). EPorner supports order=latest
 // with an empty query; RedTube returns newest with an empty search. Pornhub's

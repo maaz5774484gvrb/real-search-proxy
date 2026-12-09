@@ -56,6 +56,7 @@
       <option value="redtube">RedTube</option>
       <option value="xvideos">XVideos ▶ (bina VPN chalta hai)</option>
       <option value="xnxx">XNXX ▶ (bina VPN chalta hai)</option>
+      <option value="redgifs">RedGIFs ▶ (bina VPN chalta hai)</option>
     </select>
     <button class="primary" id="go">Search</button>
   </div>
@@ -134,7 +135,11 @@ async function search(reset=true){
 
 function play(v){
   document.getElementById('mtitle').textContent = v.title;
-  if ((v.source === 'XVideos' || v.source === 'XNXX') && v.pagePath) {
+  if (v.file) {
+    // Direct MP4 (e.g. RedGIFs) proxied through this server.
+    document.getElementById('framewrap').innerHTML = `<video controls autoplay playsinline loop src="/proxy?url=${encodeURIComponent(v.file)}" style="position:absolute;inset:0;width:100%;height:100%;background:#000"></video>`;
+    document.getElementById('mnote').innerHTML = `Ye video <b>SANGOONED ke apne server</b> se chal rahi hai — is ke liye koi VPN nahi chahiye.`;
+  } else if ((v.source === 'XVideos' || v.source === 'XNXX') && v.pagePath) {
     // XVideos/XNXX streams are proxied through this server — they play
     // inside SANGOONED itself, no VPN needed.
     document.getElementById('framewrap').innerHTML = `<video controls autoplay playsinline src="/api/stream?site=${v.source.toLowerCase()}&path=${encodeURIComponent(v.pagePath)}" style="position:absolute;inset:0;width:100%;height:100%;background:#000"></video>`;
