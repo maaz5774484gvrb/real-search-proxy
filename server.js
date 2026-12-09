@@ -22,7 +22,7 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 // Hosts the /proxy endpoint is allowed to fetch from (suffix match).
 // Override with ALLOW_HOSTS=example.com,other.com
 const ALLOW_HOSTS = (process.env.ALLOW_HOSTS ||
-  'eporner.com,redtube.com,rdtcdn.com,pornhub.com,phncdn.com'
+  'eporner.com,redtube.com,rdtcdn.com,pornhub.com,phncdn.com,xvideos.com,xvideos-cdn.com'
 ).split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 
 function hostAllowed(hostname) {
@@ -100,19 +100,68 @@ async function searchPornhub(q, page) {
   };
 }
 
-const SOURCES = { eporner: searchEporner, redtube: searchRedtube, pornhub: searchPornhub };
+// XVideos has no API — its public search/new pages are parsed server-side.
+// Its video pages contain direct MP4 stream URLs, which this server can
+// proxy, so XVideos results can actually PLAY inside SANGOONED (no VPN).
+function parseViews(t) {
+  if (!t) return 0;
+  const m = String(t).replace(',', '').match(/([\d.]+)\s*([MK])?/);
+  if (!m) return 0;
+  let n = parseFloat(m[1]);
+  if (m[2] === 'M') n *= 1e6; else if (m[2] === 'K') n *= 1e3;
+  return Math.round(n);
+}
+
+async function searchXvideos(q, page) {
+  const url = q
+    ? `https://www.xvideos.com/?k=${encodeURIComponent(q)}&p=${page - 1}`
+    : `https://www.xvideos.com/new/${page}`;
+  const html = await fetchText(url);
+  const re = /href="(\/video\.[a-z0-9]+\/[a-z0-9_]+)"[^>]*><img[^>]*data-src="([^"]+)"[\s\S]{0,700}?title="([^"]+)"[\s\S]{0,400}?<span class="duration">([^<]+)<\/span>/g;
+  const results = [];
+  let m;
+  while ((m = re.exec(html)) && results.length < 24) {
+    const vm = html.slice(m.index, m.index + 1600).match(/([\d.]+[MK]?)\s*<span class="sprfluous">\s*Views/);
+    results.push({
+      source: 'XVideos',
+      id: m[1].split('/')[1].replace('video.', ''),
+      title: m[3].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'"),
+      url: 'https://www.xvideos.com' + m[1],
+      embedUrl: null,
+      pagePath: m[1],
+      duration: m[4],
+      views: parseViews(vm && vm[1]),
+      rating: null,
+      thumb: m[2],
+    });
+  }
+  return { total: results.length, results };
+}
+
+// Resolve an XVideos page to its direct MP4 and hand off to /proxy.
+async function handleStream(req, res, params) {
+  const p = params.get('path') || '';
+  if (!/^\/video\.[a-z0-9]+\/[a-z0-9_]+$/.test(p)) return sendJson(res, 400, { ok: false, error: 'Bad path' });
+  const html = await fetchText('https://www.xvideos.com' + p);
+  const m = html.match(/setVideoUrlHigh\('([^']+)'\)/) || html.match(/setVideoUrlLow\('([^']+)'\)/);
+  if (!m) return sendJson(res, 404, { ok: false, error: 'Stream not found on page' });
+  res.writeHead(302, { Location: '/proxy?url=' + encodeURIComponent(m[1]) });
+  res.end();
+}
+
+const SOURCES = { eporner: searchEporner, redtube: searchRedtube, pornhub: searchPornhub, xvideos: searchXvideos };
 
 // Latest videos for the home page (no query). EPorner supports order=latest
 // with an empty query; RedTube returns newest with an empty search. Pornhub's
 // API returns nothing for an empty search, so it is not part of the home feed.
 async function handleLatest(req, res, params) {
   const page = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
-  const settled = await Promise.allSettled([searchEporner('', page, 'latest'), searchRedtube('', page)]);
+  const settled = await Promise.allSettled([searchEporner('', page, 'latest'), searchRedtube('', page), searchXvideos('', page)]);
   const failedSources = [];
   let total = 0; const buckets = [];
   settled.forEach((s, i) => {
     if (s.status === 'fulfilled') { total += s.value.total || 0; buckets.push(s.value.results); }
-    else failedSources.push(['eporner', 'redtube'][i]);
+    else failedSources.push(['eporner', 'redtube', 'xvideos'][i]);
   });
   const merged = [];
   for (let i = 0; ; i++) {
@@ -216,6 +265,7 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/api/search') return await handleSearch(req, res, u.searchParams);
     if (u.pathname === '/api/latest') return await handleLatest(req, res, u.searchParams);
     if (u.pathname === '/api/myip') { const info = await fetchJson('https://ipinfo.io/json'); return sendJson(res, 200, { ok: true, serverLocation: info }); }
+    if (u.pathname === '/api/stream') return await handleStream(req, res, u.searchParams);
     if (u.pathname === '/api/thumb' || u.pathname === '/proxy') return await handleProxy(req, res, u.searchParams);
     if (u.pathname === '/watch') return handleWatch(req, res, u.searchParams);
     // Root: the full search site UI.

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SANGOONED — EPorner + Pornhub + RedTube</title>
+<title>SANGOONED — EPorner + Pornhub + RedTube + XVideos</title>
 <style>
   *{box-sizing:border-box} body{margin:0;background:#0f0f12;color:#eee;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
   header{position:sticky;top:0;background:#17171c;border-bottom:1px solid #26262e;padding:12px 14px;z-index:5}
@@ -54,6 +54,7 @@
       <option value="eporner">EPorner</option>
       <option value="pornhub">Pornhub</option>
       <option value="redtube">RedTube</option>
+      <option value="xvideos">XVideos ▶ (bina VPN chalta hai)</option>
     </select>
     <button class="primary" id="go">Search</button>
   </div>
@@ -132,8 +133,15 @@ async function search(reset=true){
 
 function play(v){
   document.getElementById('mtitle').textContent = v.title;
-  document.getElementById('framewrap').innerHTML = `<iframe src="${esc(v.embedUrl)}" allowfullscreen scrolling="no"></iframe>`;
-  document.getElementById('mnote').innerHTML = `Player ${esc(v.source)} ka official embed hai. Agar ye ID/age verification mange ya blank rahe, to is network par ${esc(v.source)} restricted hai — <a href="${esc(v.url)}" target="_blank" rel="noopener">asal page khol kar dekho</a>.`;
+  if (v.source === 'XVideos' && v.pagePath) {
+    // XVideos streams are proxied through this server — they play inside
+    // SANGOONED itself, no VPN needed.
+    document.getElementById('framewrap').innerHTML = `<video controls autoplay playsinline src="/api/stream?path=${encodeURIComponent(v.pagePath)}" style="position:absolute;inset:0;width:100%;height:100%;background:#000"></video>`;
+    document.getElementById('mnote').innerHTML = `Ye video <b>SANGOONED ke apne server</b> se chal rahi hai — is ke liye koi VPN nahi chahiye.`;
+  } else {
+    document.getElementById('framewrap').innerHTML = `<iframe src="${esc(v.embedUrl)}" allowfullscreen scrolling="no"></iframe>`;
+    document.getElementById('mnote').innerHTML = `Player ${esc(v.source)} ka official embed hai. Agar ye ID/age verification mange ya blank rahe, to is network par ${esc(v.source)} restricted hai — <a href="${esc(v.url)}" target="_blank" rel="noopener">asal page khol kar dekho</a>. <b>Tip:</b> XVideos wale results bina VPN ke, SANGOONED ke andar hi chalte hain.`;
+  }
   document.getElementById('modal').style.display='flex';
 }
 document.getElementById('close').onclick = () => { document.getElementById('modal').style.display='none'; document.getElementById('framewrap').innerHTML=''; };
