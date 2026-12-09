@@ -103,11 +103,14 @@ async function searchPornhub(q, page) {
   return {
     total: (d.videos || []).length,
     results: (d.videos || []).map(v => ({
-      source: 'Pornhub', id: String(v.video_id), title: v.title, url: v.url,
+      source: 'Pornhub', id: String(v.video_id), title: v.title,
+      // fr.pornhub.org mirror: opens without VPN on the user's network
+      // (user-supplied, embed player verified served from that host).
       // No pagePath: Pornhub's CDN rejects its own signed MP4 links from
-      // datacenter IPs (HTTP 410, verified live on the codespace), so
-      // Pornhub stays embed-only like RedTube and EPorner.
-      embedUrl: `https://www.pornhub.com/embed/${v.video_id}`,
+      // datacenter IPs (HTTP 410, verified live), so playback is via the
+      // mirror embed, loaded by the user's own browser.
+      url: (v.url || '').replace('www.pornhub.com', 'fr.pornhub.org'),
+      embedUrl: `https://fr.pornhub.org/embed/${v.video_id}`,
       duration: v.duration || '', views: v.views || 0,
       rating: v.rating ? Math.round(parseFloat(v.rating)) : null,
       thumb: v.default_thumb || v.thumb || null,
