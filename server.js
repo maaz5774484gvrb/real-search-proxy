@@ -386,8 +386,27 @@ async function fetchCategories(site) {
 }
 
 const CATEGORY_SITES = ['xvideos', 'xnxx', 'pornhub', 'eporner'];
+
+// All sources' categories merged into ONE list (deduped by name); each
+// entry keeps its per-site keys so a click can pull that category's
+// videos from every site that has it.
+async function fetchAllCategories() {
+  const lists = await Promise.all(CATEGORY_SITES.map(s => fetchCategories(s).catch(() => [])));
+  const byName = new Map();
+  CATEGORY_SITES.forEach((site, i) => {
+    for (const c of lists[i] || []) {
+      const norm = String(c.name || '').trim().toLowerCase();
+      if (!norm) continue;
+      if (!byName.has(norm)) byName.set(norm, { name: c.name, variants: [] });
+      byName.get(norm).variants.push({ site, key: c.key });
+    }
+  });
+  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 async function handleCategories(req, res, params) {
-  const site = (params.get('site') || 'xvideos').toLowerCase();
+  const site = (params.get('site') || 'all').toLowerCase();
+  if (site === 'all') return sendJson(res, 200, { ok: true, site, categories: await fetchAllCategories() });
   if (!CATEGORY_SITES.includes(site)) return sendJson(res, 400, { ok: false, error: 'No categories for this site' });
   const categories = await fetchCategories(site);
   return sendJson(res, 200, { ok: true, site, categories });

@@ -65,17 +65,7 @@
 
 <main>
   <div id="catpanel" style="display:none;margin-bottom:12px">
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-      <span style="color:#aaa;font-size:13px">Site:</span>
-      <select id="catsite" style="background:#1d1d24;color:#eee;border:1px solid #2c2c35;border-radius:8px;padding:6px 8px">
-        <option value="xvideos">XVideos</option>
-        <option value="xnxx">XNXX</option>
-        <option value="pornhub">Pornhub</option>
-        <option value="eporner">EPorner</option>
-      </select>
-      <span style="color:#777;font-size:12px">RedGIFs ki categories nahi hoti — woh sirf search mein hai</span>
-    </div>
-    <div id="catchips" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"></div>
+    <div id="catchips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
   </div>
   <div id="status">Latest videos load ho rahi hain...</div>
   <div class="grid" id="grid"></div>
@@ -206,11 +196,10 @@ document.getElementById('catbtn').onclick = () => {
   catpanel.style.display = show ? 'block' : 'none';
   if (show && !catchips.children.length) loadCatList();
 };
-document.getElementById('catsite').onchange = () => loadCatList();
 async function loadCatList(){
   catchips.innerHTML = '<span style="color:#888;font-size:13px">Load ho raha hai...</span>';
   try {
-    const r = await fetch(`/api/categories?site=${document.getElementById('catsite').value}`);
+    const r = await fetch(`/api/categories?site=all`);
     const d = await r.json();
     catchips.innerHTML = '';
     for (const c of d.categories || []) {
@@ -224,7 +213,7 @@ async function loadCatList(){
 }
 function openCategory(c){
   mode = 'category';
-  lastCat = { site: document.getElementById('catsite').value, key: c.key, name: c.name };
+  lastCat = { name: c.name, variants: c.variants || [] };
   page = 1; grid.innerHTML = '';
   loadCategoryPage(true);
 }
@@ -232,8 +221,20 @@ async function loadCategoryPage(reset){
   if (reset) statusEl.textContent = `📂 ${lastCat.name} load ho raha hai...`;
   moreBtn.style.display = 'none';
   try {
-    const r = await fetch(`/api/category?site=${lastCat.site}&cat=${encodeURIComponent(lastCat.key)}&page=${page}`);
-    render(await r.json(), reset);
+    const settled = await Promise.allSettled(lastCat.variants.map(v =>
+      fetch(`/api/category?site=${v.site}&cat=${encodeURIComponent(v.key)}&page=${page}`).then(r => r.json())));
+    const buckets = []; const failed = [];
+    settled.forEach((s, i) => {
+      if (s.status === 'fulfilled' && s.value && s.value.results) buckets.push(s.value.results);
+      else failed.push(lastCat.variants[i].site);
+    });
+    const merged = [];
+    for (let i = 0; ; i++) {
+      let added = false;
+      for (const b of buckets) if (b[i]) { merged.push(b[i]); added = true; }
+      if (!added) break;
+    }
+    render({ count: merged.length, results: merged, failedSources: failed }, reset);
   } catch (e) { statusEl.textContent = 'Category load fail ho gayi — thodi der baad phir try karo.'; }
 }
 </script>
