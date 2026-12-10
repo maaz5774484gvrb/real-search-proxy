@@ -64,8 +64,8 @@ async function fetchJson(url) {
 
 // ---------- Search sources (all verified live, no API key needed) ----------
 
-async function searchEporner(q, page, order = 'top-weekly') {
-  const u = `https://www.eporner.com/api/v2/video/search/?query=${encodeURIComponent(q)}&per_page=10&page=${page}&thumbsize=medium&order=${order}&gay=0&lq=1&format=json`;
+async function searchEporner(q, page, order = 'top-weekly', categoryId = '') {
+  const u = `https://www.eporner.com/api/v2/video/search/?query=${encodeURIComponent(q)}&per_page=${categoryId ? 30 : 10}&page=${page}&thumbsize=medium&order=${order}&gay=0&lq=1&format=json${categoryId ? `&category=${categoryId}` : ''}`;
   const d = await fetchJson(u);
   return {
     total: d.total_count || 0,
@@ -84,8 +84,10 @@ async function searchEporner(q, page, order = 'top-weekly') {
   };
 }
 
-async function searchPornhub(q, page) {
-  const u = `https://www.pornhub.com/webmasters/search?id=1337&search=${encodeURIComponent(q)}&page=${page}`;
+async function searchPornhub(q, page, category = '') {
+  const u = category
+    ? `https://www.pornhub.com/webmasters/search?id=1337&search=&category=${encodeURIComponent(category)}&page=${page}`
+    : `https://www.pornhub.com/webmasters/search?id=1337&search=${encodeURIComponent(q)}&page=${page}`;
   const d = await fetchJson(u);
   return {
     total: (d.videos || []).length,
@@ -349,6 +351,73 @@ async function handleLatest(req, res, params) {
   sendJson(res, 200, { ok: true, mode: 'latest', page, totalCount: total, failedSources, count: merged.length, results: merged });
 }
 
+// ---------- Categories ----------
+// Lists are cached for an hour. XNXX shares XVideos' platform + category
+// ids (verified: /c/<slug> works identically there); XNXX's own /categories
+// page renders client-side, so its list is read from XVideos too.
+let catCache = {};
+async function fetchCategories(site) {
+  const hit = catCache[site];
+  if (hit && Date.now() - hit.at < 3600e3) return hit.list;
+  let list = [];
+  if (site === 'xvideos' || site === 'xnxx') {
+    let html = await fetchText('https://www.xvideos.com/categories').catch(() => '');
+    if (!html || !html.includes('/c/')) html = await fetchViaCurl('https://www.xvideos.com/categories').catch(() => '');
+    const seen = new Set();
+    for (const m of String(html).matchAll(/href="\/c\/([A-Za-z0-9_-]+)"[^>]*>([^<]{2,40})</g)) {
+      if (seen.has(m[1])) continue;
+      seen.add(m[1]);
+      list.push({ key: m[1], name: m[2].trim() });
+    }
+  } else if (site === 'pornhub') {
+    const d = await fetchJson('https://www.pornhub.com/webmasters/categories').catch(() => null);
+    list = ((d && d.categories) || []).map(c => ({ key: String(c.category), name: String(c.category) })).slice(0, 120);
+  } else if (site === 'eporner') {
+    const d = await fetchJson('https://www.eporner.com/api/v2/categories/?format=json').catch(() => null);
+    list = ((d && d.categories) || []).map(c => ({ key: String(c.id), name: String(c.name) }));
+  }
+  catCache[site] = { at: Date.now(), list };
+  return list;
+}
+
+const CATEGORY_SITES = ['xvideos', 'xnxx', 'pornhub', 'eporner'];
+async function handleCategories(req, res, params) {
+  const site = (params.get('site') || 'xvideos').toLowerCase();
+  if (!CATEGORY_SITES.includes(site)) return sendJson(res, 400, { ok: false, error: 'No categories for this site' });
+  const categories = await fetchCategories(site);
+  return sendJson(res, 200, { ok: true, site, categories });
+}
+
+async function handleCategoryBrowse(req, res, params) {
+  const site = (params.get('site') || 'xvideos').toLowerCase();
+  const cat = params.get('cat') || '';
+  const page = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
+  if (!CATEGORY_SITES.includes(site)) return sendJson(res, 400, { ok: false, error: 'No categories for this site' });
+  try {
+    let out;
+    if (site === 'xvideos' || site === 'xnxx') {
+      if (!/^[A-Za-z0-9_-]+$/.test(cat)) return sendJson(res, 400, { ok: false, error: 'Bad category' });
+      const host = site === 'xvideos' ? 'https://www.xvideos.com' : 'https://www.xnxx.com';
+      const url = page <= 1 ? `${host}/c/${cat}` : `${host}/c/${cat}/${page - 1}`;
+      const conf = site === 'xvideos'
+        ? { source: 'XVideos', host, linkRe: /href="(\/video\.[a-z0-9]+\/[a-z0-9_]+)"/, idStrip: 'video.' }
+        : { source: 'XNXX', host, linkRe: /href="(\/video-[a-z0-9]+\/[a-z0-9_.]+)"/, idStrip: 'video-' };
+      let results = parseVideoBlocks(await fetchText(url).catch(() => ''), conf);
+      if (!results.length) results = parseVideoBlocks(await fetchViaCurl(url).catch(() => ''), conf);
+      out = { total: results.length, results };
+    } else if (site === 'pornhub') {
+      out = await searchPornhub('', page, cat);
+    } else {
+      if (!/^\d+$/.test(cat)) return sendJson(res, 400, { ok: false, error: 'Bad category' });
+      out = await searchEporner('', page, 'latest', cat);
+    }
+    for (const r of out.results) if (r.thumb) r.thumb = `/api/thumb?url=${encodeURIComponent(r.thumb)}`;
+    return sendJson(res, 200, { ok: true, mode: 'category', site, cat, page, totalCount: out.total, count: out.results.length, failedSources: [], results: out.results });
+  } catch (e) {
+    return sendJson(res, 200, { ok: true, mode: 'category', site, cat, page, totalCount: 0, count: 0, failedSources: [site], results: [] });
+  }
+}
+
 async function handleSearch(req, res, params) {
   const q = (params.get('q') || '').trim();
   if (!q) return sendJson(res, 400, { ok: false, error: 'Missing q' });
@@ -439,6 +508,8 @@ const server = http.createServer(async (req, res) => {
   try {
     if (u.pathname === '/health') return sendJson(res, 200, { ok: true, service: 'real-search-proxy' });
     if (u.pathname === '/api/search') return await handleSearch(req, res, u.searchParams);
+    if (u.pathname === '/api/categories') return await handleCategories(req, res, u.searchParams);
+    if (u.pathname === '/api/category') return await handleCategoryBrowse(req, res, u.searchParams);
     if (u.pathname === '/api/latest') return await handleLatest(req, res, u.searchParams);
     if (u.pathname === '/api/myip') { const info = await fetchJson('https://ipinfo.io/json'); return sendJson(res, 200, { ok: true, serverLocation: info }); }
     if (u.pathname === '/api/stream') return await handleStream(req, res, u.searchParams);

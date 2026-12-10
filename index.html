@@ -29,6 +29,8 @@
   #modal{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:60;display:none;align-items:flex-start;justify-content:center;padding:18px;overflow:auto}
   #modal .box{width:min(920px,100%);background:#141419;border:1px solid #2c2c35;border-radius:14px;padding:14px}
   #modal h3{margin:2px 0 10px;font-size:15px;padding-right:36px}
+  .chip{background:#1d1d24;color:#ddd;border:1px solid #2c2c35;border-radius:999px;padding:6px 12px;cursor:pointer;font-size:13px}
+  .chip:hover{border-color:#e5534b;color:#fff}
   .framewrap{position:relative;padding-top:56.25%;background:#000;border-radius:10px;overflow:hidden}
   .framewrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
   #close{float:right;background:#232329;border:1px solid #333;color:#fff;border-radius:8px;padding:6px 11px;cursor:pointer}
@@ -58,10 +60,24 @@
       <option value="redgifs">RedGIFs ▶ (bina VPN chalta hai)</option>
     </select>
     <button class="primary" id="go">Search</button>
+    <button id="catbtn" style="background:#1d1d24;color:#eee;border:1px solid #2c2c35;border-radius:10px;padding:10px 14px;cursor:pointer">📂 Categories</button>
   </div>
 </header>
 
 <main>
+  <div id="catpanel" style="display:none;margin-bottom:12px">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <span style="color:#aaa;font-size:13px">Site:</span>
+      <select id="catsite" style="background:#1d1d24;color:#eee;border:1px solid #2c2c35;border-radius:8px;padding:6px 8px">
+        <option value="xvideos">XVideos</option>
+        <option value="xnxx">XNXX</option>
+        <option value="pornhub">Pornhub</option>
+        <option value="eporner">EPorner</option>
+      </select>
+      <span style="color:#777;font-size:12px">RedGIFs ki categories nahi hoti — woh sirf search mein hai</span>
+    </div>
+    <div id="catchips" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"></div>
+  </div>
   <div id="status">Latest videos load ho rahi hain...</div>
   <div class="grid" id="grid"></div>
   <button id="more">Load more</button>
@@ -97,6 +113,8 @@ function render(d, reset){
   if(reset && !d.results.length){ statusEl.textContent = 'Koi result nahi mila. Kuch aur likh kar dekho.'; return; }
   if(reset) statusEl.textContent = mode === 'latest'
     ? `Latest videos — ${d.count} nayi videos dikh rahi hain` + (d.failedSources.length? ` (fail: ${d.failedSources.join(', ')})` : '')
+    : mode === 'category'
+    ? `📂 ${lastCat.name} — ${d.count} videos dikh rahe hain` + (d.failedSources.length? ` (fail: ${d.failedSources.join(', ')})` : '')
     : `${d.totalCount.toLocaleString()} results mile — ${d.count} dikh rahe hain` + (d.failedSources.length? ` (fail: ${d.failedSources.join(', ')})` : '');
   for(const v of d.results){
     const card = document.createElement('div'); card.className='card';
@@ -181,7 +199,47 @@ function play(v){
 document.getElementById('close').onclick = () => { if(window._hls){ try{window._hls.destroy();}catch(e){} window._hls=null; } document.getElementById('modal').style.display='none'; document.getElementById('framewrap').innerHTML=''; };
 document.getElementById('go').onclick = () => search(true);
 document.getElementById('q').addEventListener('keydown', e => { if(e.key==='Enter') search(true); });
-moreBtn.onclick = () => { page++; if(mode==='latest') loadLatest(false); else search(false); };
+moreBtn.onclick = () => { page++; if(mode==='latest') loadLatest(false); else if(mode==='category') loadCategoryPage(false); else search(false); };
+
+// ---------- Categories ----------
+let lastCat = null;
+const catpanel = document.getElementById('catpanel');
+const catchips = document.getElementById('catchips');
+document.getElementById('catbtn').onclick = () => {
+  const show = catpanel.style.display === 'none';
+  catpanel.style.display = show ? 'block' : 'none';
+  if (show && !catchips.children.length) loadCatList();
+};
+document.getElementById('catsite').onchange = () => loadCatList();
+async function loadCatList(){
+  catchips.innerHTML = '<span style="color:#888;font-size:13px">Load ho raha hai...</span>';
+  try {
+    const r = await fetch(`/api/categories?site=${document.getElementById('catsite').value}`);
+    const d = await r.json();
+    catchips.innerHTML = '';
+    for (const c of d.categories || []) {
+      const b = document.createElement('button');
+      b.className = 'chip'; b.textContent = c.name;
+      b.onclick = () => openCategory(c);
+      catchips.appendChild(b);
+    }
+    if (!catchips.children.length) catchips.innerHTML = '<span style="color:#888;font-size:13px">Categories nahi milin</span>';
+  } catch (e) { catchips.innerHTML = '<span style="color:#888;font-size:13px">Categories load nahi huin</span>'; }
+}
+function openCategory(c){
+  mode = 'category';
+  lastCat = { site: document.getElementById('catsite').value, key: c.key, name: c.name };
+  page = 1; grid.innerHTML = '';
+  loadCategoryPage(true);
+}
+async function loadCategoryPage(reset){
+  if (reset) statusEl.textContent = `📂 ${lastCat.name} load ho raha hai...`;
+  moreBtn.style.display = 'none';
+  try {
+    const r = await fetch(`/api/category?site=${lastCat.site}&cat=${encodeURIComponent(lastCat.key)}&page=${page}`);
+    render(await r.json(), reset);
+  } catch (e) { statusEl.textContent = 'Category load fail ho gayi — thodi der baad phir try karo.'; }
+}
 </script>
 </body>
 </html>
