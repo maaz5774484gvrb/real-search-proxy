@@ -72,6 +72,7 @@
     <button id="close">✕ Close</button>
     <h3 id="mtitle"></h3>
     <div class="framewrap" id="framewrap"></div>
+    <div id="qrow" style="display:none;margin-top:10px"><label style="font-size:13px;color:#aaa">Quality: </label><select id="qsel" style="background:#1d1d24;color:#eee;border:1px solid #2c2c35;border-radius:8px;padding:5px 8px"></select></div>
     <p class="note" id="mnote"></p>
   </div>
 </div>
@@ -137,6 +138,7 @@ function play(v){
   // Anonymous play counter for the owner's stats page (no personal data).
   try { fetch('/api/track', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'play', source: v.source, title: v.title }) }); } catch (e) {}
   document.getElementById('mtitle').textContent = v.title;
+  document.getElementById('qrow').style.display = 'none';
   if (v.file) {
     // Direct MP4 (e.g. RedGIFs) proxied through this server.
     document.getElementById('framewrap').innerHTML = `<video controls autoplay playsinline loop src="/proxy?url=${encodeURIComponent(v.file)}" style="position:absolute;inset:0;width:100%;height:100%;background:#000"></video>`;
@@ -156,6 +158,12 @@ function play(v){
       window._hls = hls;
       hls.loadSource(hlsUrl);
       hls.attachMedia(hv);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        const qsel = document.getElementById('qsel');
+        qsel.innerHTML = '<option value="-1">Auto (best)</option>' + hls.levels.map((l, i) => `<option value="${i}">${l.height ? l.height + 'p' : Math.round(l.bitrate / 1000) + ' kbps'}</option>`).join('');
+        qsel.onchange = () => { hls.currentLevel = parseInt(qsel.value, 10); };
+        document.getElementById('qrow').style.display = 'block';
+      });
       hls.on(Hls.Events.ERROR, (e, data) => { if (data && data.fatal) fallback(); });
     } else if (hv.canPlayType('application/vnd.apple.mpegurl')) {
       hv.src = hlsUrl;
