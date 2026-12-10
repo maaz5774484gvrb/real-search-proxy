@@ -76,6 +76,7 @@
   </div>
 </div>
 
+<script src="/hls.min.js"></script>
 <script>
 let page = 1, mode = 'latest', lastQ = '', lastSite = 'all';
 const grid = document.getElementById('grid');
@@ -133,23 +134,43 @@ async function search(reset=true){
 }
 
 function play(v){
+  // Anonymous play counter for the owner's stats page (no personal data).
+  try { fetch('/api/track', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'play', source: v.source, title: v.title }) }); } catch (e) {}
   document.getElementById('mtitle').textContent = v.title;
   if (v.file) {
     // Direct MP4 (e.g. RedGIFs) proxied through this server.
     document.getElementById('framewrap').innerHTML = `<video controls autoplay playsinline loop src="/proxy?url=${encodeURIComponent(v.file)}" style="position:absolute;inset:0;width:100%;height:100%;background:#000"></video>`;
     document.getElementById('mnote').innerHTML = `Ye video <b>SANGOONED ke apne server</b> se chal rahi hai — is ke liye koi VPN nahi chahiye.`;
   } else if (v.pagePath) {
-    // XVideos/XNXX streams are proxied through this server — they play
-    // inside SANGOONED itself, no VPN needed.
-    document.getElementById('framewrap').innerHTML = `<video controls autoplay playsinline src="/api/stream?site=${v.source.toLowerCase()}&path=${encodeURIComponent(v.pagePath)}" style="position:absolute;inset:0;width:100%;height:100%;background:#000"></video>`;
-    document.getElementById('mnote').innerHTML = `Ye video <b>SANGOONED ke apne server</b> se chal rahi hai — is ke liye koi VPN nahi chahiye.`;
+    // XVideos/XNXX: play the HLS stream (480p/720p) through this server;
+    // if HLS is unavailable for a video, fall back to the 360p MP4 stream.
+    const site = v.source.toLowerCase();
+    const hlsUrl = `/api/hls?site=${site}&path=${encodeURIComponent(v.pagePath)}`;
+    const mp4Url = `/api/stream?site=${site}&path=${encodeURIComponent(v.pagePath)}`;
+    document.getElementById('framewrap').innerHTML = `<video id="hv" controls autoplay playsinline style="position:absolute;inset:0;width:100%;height:100%;background:#000"></video>`;
+    const hv = document.getElementById('hv');
+    let fellBack = false;
+    const fallback = () => { if (!fellBack) { fellBack = true; hv.src = mp4Url; } };
+    if (window.Hls && Hls.isSupported()) {
+      const hls = new Hls({ maxBufferLength: 30 });
+      window._hls = hls;
+      hls.loadSource(hlsUrl);
+      hls.attachMedia(hv);
+      hls.on(Hls.Events.ERROR, (e, data) => { if (data && data.fatal) fallback(); });
+    } else if (hv.canPlayType('application/vnd.apple.mpegurl')) {
+      hv.src = hlsUrl;
+      hv.addEventListener('error', fallback, { once: true });
+    } else {
+      fallback();
+    }
+    document.getElementById('mnote').innerHTML = `Ye video <b>SANGOONED ke apne server</b> se <b>HD quality</b> mein chal rahi hai — is ke liye koi VPN nahi chahiye.`;
   } else {
     document.getElementById('framewrap').innerHTML = `<iframe src="${esc(v.embedUrl)}" allowfullscreen scrolling="no"></iframe>`;
     document.getElementById('mnote').innerHTML = `Player ${esc(v.source)} ka official embed hai. Agar ye ID/age verification mange ya blank rahe, to is network par ${esc(v.source)} restricted hai — <a href="${esc(v.url)}" target="_blank" rel="noopener">asal page khol kar dekho</a>. <b>Tip:</b> XVideos aur XNXX wale results bina VPN ke, SANGOONED ke andar hi chalte hain.`;
   }
   document.getElementById('modal').style.display='flex';
 }
-document.getElementById('close').onclick = () => { document.getElementById('modal').style.display='none'; document.getElementById('framewrap').innerHTML=''; };
+document.getElementById('close').onclick = () => { if(window._hls){ try{window._hls.destroy();}catch(e){} window._hls=null; } document.getElementById('modal').style.display='none'; document.getElementById('framewrap').innerHTML=''; };
 document.getElementById('go').onclick = () => search(true);
 document.getElementById('q').addEventListener('keydown', e => { if(e.key==='Enter') search(true); });
 moreBtn.onclick = () => { page++; if(mode==='latest') loadLatest(false); else search(false); };

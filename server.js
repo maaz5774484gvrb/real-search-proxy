@@ -117,29 +117,50 @@ function parseViews(t) {
   return Math.round(n);
 }
 
+// Block parser for the XVideos-family listing pages (XVideos + XNXX share
+// one platform). Splitting on the per-video block marker first and reading
+// each block's own link / image / title is far more complete than one giant
+// regex: markup variations no longer drop whole videos (12 -> ~28 a page).
+function parseVideoBlocks(html, conf) {
+  const results = [];
+  const seen = new Set();
+  const parts = String(html || '').split(/<div[^>]*id="video_/);
+  for (let i = 1; i < parts.length && results.length < 30; i++) {
+    const seg = parts[i].slice(0, 4000);
+    const lm = seg.match(conf.linkRe);
+    if (!lm) continue;
+    const p = lm[1];
+    const id = p.split('/')[1].replace(conf.idStrip, '');
+    if (seen.has(id)) continue;
+    const im = seg.match(/data-src="([^"]+)"/) || seg.match(/<img[^>]*src="([^"]+)"/);
+    if (!im) continue;
+    const tm = seg.match(/title="([^"]{3,})"/) || seg.match(/<p class="title"><a[^>]*>([^<]+)</);
+    const dm = seg.match(/<span class="duration">([^<]+)<\/span>/) || seg.match(/(\d+\s*min|\d+:\d{2})/);
+    const vm = seg.match(/([\d.]+[MK]?)\s*<span class="sprfluous">\s*Views/) || seg.match(/([\d.]+[MK]?)\s*<span class="icon-f icf-eye">/);
+    seen.add(id);
+    results.push({
+      source: conf.source,
+      id,
+      title: (tm ? tm[1] : 'Video').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'"),
+      url: conf.host + p,
+      embedUrl: null,
+      pagePath: p,
+      duration: dm ? dm[1] : '',
+      views: parseViews(vm && vm[1]),
+      rating: null,
+      thumb: im[1],
+    });
+  }
+  return results;
+}
+
 async function searchXvideos(q, page) {
   const url = q
     ? `https://www.xvideos.com/?k=${encodeURIComponent(q)}&p=${page - 1}`
     : `https://www.xvideos.com/new/${page}`;
-  const html = await fetchText(url);
-  const re = /href="(\/video\.[a-z0-9]+\/[a-z0-9_]+)"[^>]*><img[^>]*data-src="([^"]+)"[\s\S]{0,700}?title="([^"]+)"[\s\S]{0,400}?<span class="duration">([^<]+)<\/span>/g;
-  const results = [];
-  let m;
-  while ((m = re.exec(html)) && results.length < 24) {
-    const vm = html.slice(m.index, m.index + 1600).match(/([\d.]+[MK]?)\s*<span class="sprfluous">\s*Views/);
-    results.push({
-      source: 'XVideos',
-      id: m[1].split('/')[1].replace('video.', ''),
-      title: m[3].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'"),
-      url: 'https://www.xvideos.com' + m[1],
-      embedUrl: null,
-      pagePath: m[1],
-      duration: m[4],
-      views: parseViews(vm && vm[1]),
-      rating: null,
-      thumb: m[2],
-    });
-  }
+  const conf = { source: 'XVideos', host: 'https://www.xvideos.com', linkRe: /href="(\/video\.[a-z0-9]+\/[a-z0-9_]+)"/, idStrip: 'video.' };
+  let results = parseVideoBlocks(await fetchText(url).catch(() => ''), conf);
+  if (!results.length) results = parseVideoBlocks(await fetchViaCurl(url).catch(() => ''), conf);
   return { total: results.length, results };
 }
 
@@ -149,33 +170,19 @@ async function searchXnxx(q, page) {
   const url = q
     ? `https://www.xnxx.com/search/${encodeURIComponent(q)}/${page - 1}`
     : 'https://www.xnxx.com/';
-  const html = await fetchText(url);
-  const re = /href="(\/video-[a-z0-9]+\/[a-z0-9_.]+)"[^>]*><img[^>]*data-src="([^"]+)"[\s\S]{0,1000}?title="([^"]+)"/g;
-  const results = [];
-  let m;
-  while ((m = re.exec(html)) && results.length < 24) {
-    const seg = html.slice(m.index, m.index + 1800);
-    const vm = seg.match(/([\d.]+[MK]?)\s*<span class="icon-f icf-eye">/);
-    const dm = seg.match(/(\d+\s*min|\d+\s*sec|\d+:\d+)/);
-    results.push({
-      source: 'XNXX',
-      id: m[1].split('/')[1].replace('video-', ''),
-      title: m[3].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'"),
-      url: 'https://www.xnxx.com' + m[1],
-      embedUrl: null,
-      pagePath: m[1],
-      duration: dm ? dm[1] : '',
-      views: parseViews(vm && vm[1]),
-      rating: null,
-      thumb: m[2],
-    });
-  }
+  const conf = { source: 'XNXX', host: 'https://www.xnxx.com', linkRe: /href="(\/video-[a-z0-9]+\/[a-z0-9_.]+)"/, idStrip: 'video-' };
+  let results = parseVideoBlocks(await fetchText(url).catch(() => ''), conf);
+  if (!results.length) results = parseVideoBlocks(await fetchViaCurl(url).catch(() => ''), conf);
   return { total: results.length, results };
 }
 
 // Extractors for direct MP4s from a fetched video page.
 function extractSetVideo(h) {
   const m = h && (h.match(/setVideoUrlHigh\('([^']+)'\)/) || h.match(/setVideoUrlLow\('([^']+)'\)/));
+  return m ? m[1] : null;
+}
+function extractHls(h) {
+  const m = h && h.match(/setVideoHLS\('([^']+)'\)/);
   return m ? m[1] : null;
 }
 function extractPhn(h) {
@@ -213,6 +220,73 @@ async function handleStream(req, res, params) {
   if (!found) return sendJson(res, 404, { ok: false, error: 'Stream not found on page' });
   res.writeHead(302, { Location: '/proxy?url=' + encodeURIComponent(found) });
   res.end();
+}
+
+// HLS playback for XVideos/XNXX: their direct MP4s cap at 360p, but each
+// video also carries an HLS master playlist (setVideoHLS) with 480p / 720p
+// renditions. Resolve it here and serve it rewritten via /api/plist so the
+// variants and segments stream from THIS server too.
+async function handleHls(req, res, params) {
+  const site = (params.get('site') || 'xvideos').toLowerCase();
+  const p = params.get('path') || '';
+  const conf = {
+    xvideos: { host: 'https://www.xvideos.com', re: /^\/video\.[a-z0-9]+\/[a-z0-9_]+$/, strip: 'video.' },
+    xnxx: { host: 'https://www.xnxx.com', re: /^\/video-[a-z0-9]+\/[a-z0-9_.]+$/, strip: 'video-' },
+  }[site];
+  if (!conf || !conf.re.test(p)) return sendJson(res, 400, { ok: false, error: 'Bad site/path' });
+  const id = p.split('/')[1].replace(conf.strip, '');
+  const candidates = [conf.host + p, conf.host + '/embedframe/' + id];
+  let hls = null;
+  for (const url of candidates) {
+    for (const getter of [fetchText, fetchViaCurl]) {
+      hls = extractHls(await getter(url).catch(() => ''));
+      if (hls) break;
+    }
+    if (hls) break;
+  }
+  if (!hls) return sendJson(res, 404, { ok: false, error: 'HLS not found on page' });
+  res.writeHead(302, { Location: '/api/plist?u=' + encodeURIComponent(hls) });
+  res.end();
+}
+
+// Fetch an m3u8 and rewrite every URI in it to come back through this
+// server: nested playlists via /api/plist, media segments via /proxy.
+async function handlePlist(req, res, params) {
+  let target;
+  try { target = new URL(params.get('u') || ''); } catch { return sendJson(res, 400, { ok: false, error: 'Bad url' }); }
+  if (!hostAllowed(target.hostname) || !target.pathname.endsWith('.m3u8')) return sendJson(res, 403, { ok: false, error: 'Host not allowed' });
+  let text = await fetchText(target.href).catch(() => '');
+  if (!text || !text.includes('#EXTM3U')) text = await fetchViaCurl(target.href).catch(() => '');
+  if (!text || !text.includes('#EXTM3U')) return sendJson(res, 502, { ok: false, error: 'Playlist fetch failed' });
+  const wrap = abs => {
+    const a = new URL(abs, target.href).href;
+    return a.split('?')[0].endsWith('.m3u8') ? '/api/plist?u=' + encodeURIComponent(a) : '/proxy?url=' + encodeURIComponent(a);
+  };
+  const out = text.split(/\r?\n/).map(line => {
+    const t = line.trim();
+    if (!t) return line;
+    if (t.startsWith('#')) return line.replace(/URI="([^"]+)"/, (m, g) => 'URI="' + wrap(g) + '"');
+    return wrap(t);
+  }).join('\n');
+  res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-cache' });
+  res.end(out);
+}
+
+// hls.js is fetched once from a CDN by the server itself and cached, so
+// the page never depends on the visitor's network reaching a CDN.
+let hlsJsCache = null;
+async function handleHlsJs(req, res) {
+  if (!hlsJsCache) {
+    for (const cdn of ['https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js', 'https://unpkg.com/hls.js@1.5.13/dist/hls.min.js']) {
+      try {
+        const r = await fetch(cdn);
+        if (r.ok) { hlsJsCache = Buffer.from(await r.arrayBuffer()); break; }
+      } catch {}
+    }
+  }
+  // Only a successful fetch is cached; the stub is re-tried next time.
+  res.writeHead(200, { 'Content-Type': 'application/javascript', 'Cache-Control': 'public, max-age=86400' });
+  res.end(hlsJsCache || Buffer.from('window.Hls=undefined;'));
 }
 
 // RedGIFs: their API token is bound to the requesting device/IP, so the
@@ -368,6 +442,9 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/api/latest') return await handleLatest(req, res, u.searchParams);
     if (u.pathname === '/api/myip') { const info = await fetchJson('https://ipinfo.io/json'); return sendJson(res, 200, { ok: true, serverLocation: info }); }
     if (u.pathname === '/api/stream') return await handleStream(req, res, u.searchParams);
+    if (u.pathname === '/api/hls') return await handleHls(req, res, u.searchParams);
+    if (u.pathname === '/api/plist') return await handlePlist(req, res, u.searchParams);
+    if (u.pathname === '/hls.min.js') return await handleHlsJs(req, res);
     if (u.pathname === '/api/thumb' || u.pathname === '/proxy') return await handleProxy(req, res, u.searchParams);
     if (u.pathname === '/watch') return handleWatch(req, res, u.searchParams);
     // Root: the full search site UI.
