@@ -523,6 +523,27 @@ function handleWatch(req, res, params) {
 
 // ---------- Server ----------
 
+// Background wallpaper video (wallpaper.mp4 next to server.js), Range-aware.
+function handleWallpaper(req, res) {
+  const file = path.join(__dirname, 'wallpaper.mp4');
+  fs.stat(file, (err, st) => {
+    if (err) { res.writeHead(404); return res.end('no wallpaper'); }
+    const range = req.headers.range;
+    const m = range && /bytes=(\d+)-(\d*)/.exec(range);
+    if (m) {
+      const start = parseInt(m[1], 10);
+      const end = m[2] ? Math.min(parseInt(m[2], 10), st.size - 1) : st.size - 1;
+      res.writeHead(206, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes',
+        'Content-Range': `bytes ${start}-${end}/${st.size}`, 'Content-Length': end - start + 1,
+        'Cache-Control': 'public, max-age=86400' });
+      return fs.createReadStream(file, { start, end }).pipe(res);
+    }
+    res.writeHead(200, { 'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes',
+      'Content-Length': st.size, 'Cache-Control': 'public, max-age=86400' });
+    fs.createReadStream(file).pipe(res);
+  });
+}
+
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Allow-Headers': 'Range, Content-Type' });
@@ -540,6 +561,7 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/api/hls') return await handleHls(req, res, u.searchParams);
     if (u.pathname === '/api/plist') return await handlePlist(req, res, u.searchParams);
     if (u.pathname === '/hls.min.js') return await handleHlsJs(req, res);
+    if (u.pathname === '/wallpaper.mp4') return handleWallpaper(req, res);
     if (u.pathname === '/api/thumb' || u.pathname === '/proxy') return await handleProxy(req, res, u.searchParams);
     if (u.pathname === '/watch') return handleWatch(req, res, u.searchParams);
     // Root: the full search site UI.
