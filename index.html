@@ -125,11 +125,23 @@ async function loadLatest(reset=true){
   }catch(e){ statusEl.textContent = 'Load fail ho gaya — server band ho sakta hai. Thodi der baad phir try karo.'; }
 }
 
+// Anonymous per-visitor ID (like Botpress/Vapi user IDs) for owner stats.
+let UID = '';
+try {
+  UID = localStorage.getItem('sg_uid') || '';
+  if (!UID) { UID = Math.random().toString(36).slice(2, 10); localStorage.setItem('sg_uid', UID); }
+} catch (e) { UID = 'anon'; }
+function track(type, extra){
+  try { fetch('/api/track', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type, uid: UID, ua: navigator.userAgent.slice(0, 140), ...(extra || {}) }) }); } catch (e) {}
+}
+track('visit');
+
 async function search(reset=true){
   const q = document.getElementById('q').value.trim();
   if(!q){ loadLatest(true); return; }
   mode = 'search';
-  if(reset){ page = 1; grid.innerHTML=''; }
+  if(reset){ page = 1; grid.innerHTML=''; track('search', { q }); }
   lastQ = q; lastSite = 'all';
   statusEl.textContent = 'Search ho rahi hai...';
   moreBtn.style.display='none';
@@ -141,7 +153,7 @@ async function search(reset=true){
 
 function play(v){
   // Anonymous play counter for the owner's stats page (no personal data).
-  try { fetch('/api/track', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'play', source: v.source, title: v.title }) }); } catch (e) {}
+  track('play', { source: v.source, title: v.title });
   document.getElementById('mtitle').textContent = v.title;
   document.getElementById('qrow').style.display = 'none';
   if (v.file) {

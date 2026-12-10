@@ -446,7 +446,6 @@ async function handleSearch(req, res, params) {
   const q = (params.get('q') || '').trim();
   if (!q) return sendJson(res, 400, { ok: false, error: 'Missing q' });
   const page = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
-  if (page === 1) trackEvent(req, { type: 'search', q });
   const site = (params.get('site') || 'all').toLowerCase();
   const names = site === 'all' ? Object.keys(SOURCES) : [site];
   const settled = await Promise.allSettled(names.map(n => SOURCES[n] ? SOURCES[n](q, page) : Promise.reject(new Error('Unknown site'))));
@@ -544,7 +543,10 @@ function handleTrackBeacon(req, res) {
   req.on('end', () => {
     try {
       const b = JSON.parse(body || '{}');
-      if (b.type === 'play') trackEvent(req, { type: 'play', source: String(b.source || '').slice(0, 30), title: String(b.title || '').slice(0, 120) });
+      if (['visit', 'search', 'play'].includes(b.type)) trackEvent(req, {
+        type: b.type, uid: String(b.uid || '').slice(0, 20), ua: String(b.ua || '').slice(0, 140),
+        q: String(b.q || '').slice(0, 80), source: String(b.source || '').slice(0, 30),
+        title: String(b.title || '').slice(0, 120) });
     } catch (e) { /* ignore */ }
     sendJson(res, 200, { ok: true });
   });
@@ -593,7 +595,6 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/api/thumb' || u.pathname === '/proxy') return await handleProxy(req, res, u.searchParams);
     if (u.pathname === '/watch') return handleWatch(req, res, u.searchParams);
     // Root: the full search site UI.
-    if (u.pathname === '/' || u.pathname === '/index.html') trackEvent(req, { type: 'visit' });
     fs.readFile(path.join(__dirname, 'index.html'), (err, data) => {
       if (err) { res.writeHead(500, { 'Content-Type': 'text/plain' }); return res.end('index.html missing'); }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
