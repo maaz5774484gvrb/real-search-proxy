@@ -95,7 +95,7 @@ function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function render(d, reset){
   if(reset && !d.results.length){ statusEl.textContent = 'Koi result nahi mila. Kuch aur likh kar dekho.'; return; }
   if(reset) statusEl.textContent = mode === 'latest'
-    ? `Latest videos — ${d.count} nayi videos dikh rahi hain` + (d.failedSources.length? ` (fail: ${d.failedSources.join(', ')})` : '')
+    ? ''
     : mode === 'category'
     ? `📂 ${lastCat.name} — ${d.count} videos dikh rahe hain` + (d.failedSources.length? ` (fail: ${d.failedSources.join(', ')})` : '')
     : `${d.totalCount.toLocaleString()} results mile — ${d.count} dikh rahe hain` + (d.failedSources.length? ` (fail: ${d.failedSources.join(', ')})` : '');
