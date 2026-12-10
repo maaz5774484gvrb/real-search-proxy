@@ -446,6 +446,7 @@ async function handleSearch(req, res, params) {
   const q = (params.get('q') || '').trim();
   if (!q) return sendJson(res, 400, { ok: false, error: 'Missing q' });
   const page = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
+  if (page === 1) trackEvent(req, { type: 'search', q });
   const site = (params.get('site') || 'all').toLowerCase();
   const names = site === 'all' ? Object.keys(SOURCES) : [site];
   const settled = await Promise.allSettled(names.map(n => SOURCES[n] ? SOURCES[n](q, page) : Promise.reject(new Error('Unknown site'))));
@@ -523,6 +524,32 @@ function handleWatch(req, res, params) {
 
 // ---------- Server ----------
 
+// ---------- Owner stats: forward anonymous events to the Cloudflare dashboard ----------
+// (visits / searches / plays + visitor city/country; one history for all hosts)
+const TRACK_URL = 'https://sangooned.pages.dev/api/track';
+function clientIp(req) {
+  const x = req.headers['x-forwarded-for'];
+  if (x) return String(x).split(',')[0].trim();
+  return (req.socket && req.socket.remoteAddress) || '';
+}
+function trackEvent(req, evt) {
+  try {
+    fetch(TRACK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...evt, ip: clientIp(req), host: req.headers.host || '' }) }).catch(() => {});
+  } catch (e) { /* stats must never break the site */ }
+}
+function handleTrackBeacon(req, res) {
+  let body = '';
+  req.on('data', c => { body += c; if (body.length > 4096) req.destroy(); });
+  req.on('end', () => {
+    try {
+      const b = JSON.parse(body || '{}');
+      if (b.type === 'play') trackEvent(req, { type: 'play', source: String(b.source || '').slice(0, 30), title: String(b.title || '').slice(0, 120) });
+    } catch (e) { /* ignore */ }
+    sendJson(res, 200, { ok: true });
+  });
+}
+
 // Background wallpaper video (wallpaper.mp4 next to server.js), Range-aware.
 function handleWallpaper(req, res) {
   const file = path.join(__dirname, 'wallpaper.mp4');
@@ -562,9 +589,11 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/api/plist') return await handlePlist(req, res, u.searchParams);
     if (u.pathname === '/hls.min.js') return await handleHlsJs(req, res);
     if (u.pathname === '/wallpaper.mp4') return handleWallpaper(req, res);
+    if (u.pathname === '/api/track' && req.method === 'POST') return handleTrackBeacon(req, res);
     if (u.pathname === '/api/thumb' || u.pathname === '/proxy') return await handleProxy(req, res, u.searchParams);
     if (u.pathname === '/watch') return handleWatch(req, res, u.searchParams);
     // Root: the full search site UI.
+    if (u.pathname === '/' || u.pathname === '/index.html') trackEvent(req, { type: 'visit' });
     fs.readFile(path.join(__dirname, 'index.html'), (err, data) => {
       if (err) { res.writeHead(500, { 'Content-Type': 'text/plain' }); return res.end('index.html missing'); }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
