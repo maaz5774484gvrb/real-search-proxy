@@ -544,7 +544,8 @@ function handleTrackBeacon(req, res) {
     try {
       const b = JSON.parse(body || '{}');
       if (['visit', 'search', 'play'].includes(b.type)) trackEvent(req, {
-        type: b.type, uid: String(b.uid || '').slice(0, 20), ua: String(b.ua || '').slice(0, 140),
+        type: b.type, uid: String(b.uid || '').slice(0, 20), owner: b.owner ? 1 : undefined,
+        ua: String(b.ua || '').slice(0, 140),
         q: String(b.q || '').slice(0, 80), source: String(b.source || '').slice(0, 30),
         title: String(b.title || '').slice(0, 120) });
     } catch (e) { /* ignore */ }

@@ -131,9 +131,14 @@ try {
   UID = localStorage.getItem('sg_uid') || '';
   if (!UID) { UID = Math.random().toString(36).slice(2, 10); localStorage.setItem('sg_uid', UID); }
 } catch (e) { UID = 'anon'; }
+// Owner marker: opening the site once with ?owner=786 tags this browser as the owner.
+try {
+  if (new URLSearchParams(location.search).get('owner') === '786') localStorage.setItem('sg_owner', '1');
+} catch (e) {}
+const IS_OWNER = (() => { try { return localStorage.getItem('sg_owner') === '1'; } catch (e) { return false; } })();
 function track(type, extra){
   try { fetch('/api/track', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type, uid: UID, ua: navigator.userAgent.slice(0, 140), ...(extra || {}) }) }); } catch (e) {}
+    body: JSON.stringify({ type, uid: UID, owner: IS_OWNER || undefined, ua: navigator.userAgent.slice(0, 140), ...(extra || {}) }) }); } catch (e) {}
 }
 track('visit');
 
