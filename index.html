@@ -39,6 +39,23 @@
   #close{float:right;background:#232329;border:1px solid #333;color:#fff;border-radius:8px;padding:6px 11px;cursor:pointer}
   .note{color:#9a9aa5;font-size:13px;margin-top:10px;line-height:1.5}
   a{color:#ff8fab}
+  .btnrow{display:flex;gap:6px}
+  .btnrow .play{flex:1}
+  .multiadd{background:#232329;border:1px solid #333;color:#fff;border-radius:8px;padding:8px 10px;cursor:pointer;font-size:13px}
+  #multibar{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:55;display:none;gap:8px;align-items:center;background:rgba(20,20,25,.95);border:1px solid #2c2c35;border-radius:999px;padding:8px 12px;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+  #multibar button{border:none;border-radius:999px;padding:8px 14px;cursor:pointer;font-weight:700}
+  #multigo{background:#ff5c8a;color:#fff}
+  #multiclear{background:#232329;color:#eee}
+  #multi{position:fixed;inset:0;background:rgba(0,0,0,.95);z-index:70;display:none;padding:14px;overflow:auto}
+  #multi .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  #multiclose{background:#232329;border:1px solid #333;color:#fff;border-radius:8px;padding:8px 12px;cursor:pointer}
+  #multigrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  @media(min-width:900px){#multigrid{grid-template-columns:repeat(3,1fr)}}
+  .mcell{background:#141419;border:1px solid #2c2c35;border-radius:10px;overflow:hidden}
+  .mcell .fw{position:relative;padding-top:56.25%;background:#000}
+  .mcell video,.mcell iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+  .mcell .t{display:flex;justify-content:space-between;gap:6px;padding:6px 8px;font-size:12px;color:#ccc}
+  .mcell .x{background:none;border:none;color:#ff8fab;cursor:pointer;font-size:14px}
 </style>
 </head>
 <body>
@@ -80,6 +97,13 @@
   </div>
 </div>
 
+<div id="multibar"><span id="multicount" style="font-size:13px;color:#eee"></span><button id="multigo">▶ Chalao</button><button id="multiclear">Saaf karo</button></div>
+
+<div id="multi">
+  <div class="top"><b style="color:#fff">🎬 Multi-Play</b><button id="multiclose">✕ Band karo</button></div>
+  <div id="multigrid"></div>
+</div>
+
 <script src="/hls.min.js"></script>
 <script>
 let page = 1, mode = 'latest', lastQ = '', lastSite = 'all';
@@ -109,8 +133,9 @@ function render(d, reset){
       <div class="b">
       <h3>${esc(v.title)}</h3>
       <div class="meta"><span>⏱ ${esc(v.duration||'')}</span>${v.rating?`<span>★ ${v.rating}%</span>`:''}<span>👁 ${Number(v.views||0).toLocaleString()}</span></div>
-      <button class="play">▶ Play here</button></div>`;
+      <div class="btnrow"><button class="play">▶ Play here</button><button class="multiadd" title="Multi-Play mein dalo">➕ Multi</button></div></div>`;
     card.querySelector('.play').onclick = () => play(v);
+    card.querySelector('.multiadd').onclick = () => addMulti(v);
     grid.appendChild(card);
   }
   moreBtn.style.display = d.results.length >= 10 ? 'block' : 'none';
@@ -252,6 +277,73 @@ async function loadCategoryPage(reset){
     render({ count: merged.length, results: merged, failedSources: failed }, reset);
   } catch (e) { statusEl.textContent = 'Category load fail ho gayi — thodi der baad phir try karo.'; }
 }
+
+// ---------- Multi-Play: 6 videos ik screen par, sab ki awaz ke sath ----------
+const multiList = [];
+let multiHls = [];
+function refreshMultiBar(){
+  const bar = document.getElementById('multibar');
+  bar.style.display = multiList.length ? 'flex' : 'none';
+  document.getElementById('multicount').textContent = `🎬 Multi: ${multiList.length}/6`;
+}
+function addMulti(v){
+  if (multiList.length >= 6) { statusEl.textContent = 'Multi-Play mein zyada se zyada 6 videos aa sakti hain.'; return; }
+  multiList.push(v);
+  refreshMultiBar();
+  statusEl.textContent = `🎬 Multi mein dal di (${multiList.length}/6) — neeche "Chalao" dabao.`;
+}
+document.getElementById('multiclear').onclick = () => { multiList.length = 0; refreshMultiBar(); };
+function stopMulti(){
+  multiHls.forEach(h => { try { h.destroy(); } catch (e) {} });
+  multiHls = [];
+  document.getElementById('multigrid').innerHTML = '';
+  document.getElementById('multi').style.display = 'none';
+}
+document.getElementById('multiclose').onclick = stopMulti;
+document.getElementById('multigo').onclick = () => {
+  if (!multiList.length) return;
+  const grid2 = document.getElementById('multigrid');
+  grid2.innerHTML = '';
+  multiHls = [];
+  multiList.forEach((v, idx) => {
+    track('play', { source: v.source, title: v.title });
+    const cell = document.createElement('div'); cell.className = 'mcell';
+    cell.innerHTML = `<div class="fw"></div><div class="t"><span>${esc(v.title)}</span><button class="x">✕</button></div>`;
+    const fw = cell.querySelector('.fw');
+    cell.querySelector('.x').onclick = () => { cell.remove(); };
+    if (v.file) {
+      fw.innerHTML = `<video controls autoplay playsinline loop src="/proxy?url=${encodeURIComponent(v.file)}"></video>`;
+    } else if (v.pagePath) {
+      const site = v.source.toLowerCase();
+      const hlsUrl = `/api/hls?site=${site}&path=${encodeURIComponent(v.pagePath)}`;
+      const mp4Url = `/api/stream?site=${site}&path=${encodeURIComponent(v.pagePath)}`;
+      fw.innerHTML = `<video controls autoplay playsinline></video>`;
+      const hv = fw.querySelector('video');
+      let fellBack = false;
+      const fallback = () => { if (!fellBack) { fellBack = true; hv.src = mp4Url; } };
+      if (window.Hls && Hls.isSupported()) {
+        const hls = new Hls({ maxBufferLength: 20 });
+        multiHls.push(hls);
+        hls.loadSource(hlsUrl);
+        hls.attachMedia(hv);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          // 6 videos ik sath: quality 480p tak rakho taake atakay nahi.
+          const cap = hls.levels.reduce((best, l, i) => (l.height && l.height <= 480 ? i : best), 0);
+          hls.autoLevelCapping = cap;
+        });
+        hls.on(Hls.Events.ERROR, (e, data) => { if (data && data.fatal) fallback(); });
+      } else if (hv.canPlayType('application/vnd.apple.mpegurl')) {
+        hv.src = hlsUrl;
+        hv.addEventListener('error', fallback, { once: true });
+      } else fallback();
+    } else {
+      const sep = v.embedUrl.includes('?') ? '&' : '?';
+      fw.innerHTML = `<iframe src="${esc(v.embedUrl + sep + 'autoplay=1')}" allowfullscreen scrolling="no" allow="autoplay"></iframe>`;
+    }
+    grid2.appendChild(cell);
+  });
+  document.getElementById('multi').style.display = 'block';
+};
 </script>
 </body>
 </html>
