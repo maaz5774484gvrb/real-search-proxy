@@ -100,7 +100,7 @@
 <div id="multibar"><span id="multicount" style="font-size:13px;color:#eee"></span><button id="multigo">▶ Chalao</button><button id="multiclear">Saaf karo</button></div>
 
 <div id="multi">
-  <div class="top"><b style="color:#fff">🎬 Multi-Play</b><button id="multiclose">✕ Band karo</button></div>
+  <div class="top"><b style="color:#fff">🎬 Multi-Play</b><span style="display:flex;gap:8px"><button id="multiaddmore" style="background:#ff5c8a;border:none;color:#fff;border-radius:8px;padding:8px 12px;cursor:pointer;font-weight:700">➕ Aur video dalo</button><button id="multiclose">✕ Band karo</button></span></div>
   <div id="multigrid"></div>
 </div>
 
@@ -279,69 +279,98 @@ async function loadCategoryPage(reset){
 }
 
 // ---------- Multi-Play: 6 videos ik screen par, sab ki awaz ke sath ----------
+// Chalti hui multi mein video add/remove bhi ho sakti hai, baqi rukti nahi.
 const multiList = [];
-let multiHls = [];
+let multiRunning = false;
+let multiSeq = 0;
+const multiHlsMap = {};
 function refreshMultiBar(){
   const bar = document.getElementById('multibar');
   bar.style.display = multiList.length ? 'flex' : 'none';
   document.getElementById('multicount').textContent = `🎬 Multi: ${multiList.length}/6`;
+  document.getElementById('multigo').textContent = multiRunning ? '🎬 Wapas multi par jao' : '▶ Chalao';
 }
 function addMulti(v){
-  if (multiList.length >= 6) { statusEl.textContent = 'Multi-Play mein zyada se zyada 6 videos aa sakti hain.'; return; }
+  if (multiList.length >= 6) { statusEl.textContent = 'Multi-Play mein zyada se zyada 6 videos aa sakti hain — pehle ik hatao.'; return; }
+  v._mid = ++multiSeq;
   multiList.push(v);
   refreshMultiBar();
-  statusEl.textContent = `🎬 Multi mein dal di (${multiList.length}/6) — neeche "Chalao" dabao.`;
+  if (multiRunning) {
+    createMultiCell(v);
+    statusEl.textContent = `🎬 Multi mein dal di (${multiList.length}/6) — chal rahi hai.`;
+  } else {
+    statusEl.textContent = `🎬 Multi mein dal di (${multiList.length}/6) — neeche "Chalao" dabao.`;
+  }
 }
-document.getElementById('multiclear').onclick = () => { multiList.length = 0; refreshMultiBar(); };
+function removeMulti(mid){
+  const i = multiList.findIndex(x => x._mid === mid);
+  if (i >= 0) multiList.splice(i, 1);
+  if (multiHlsMap[mid]) { try { multiHlsMap[mid].destroy(); } catch (e) {} delete multiHlsMap[mid]; }
+  const cell = document.querySelector(`.mcell[data-mid="${mid}"]`);
+  if (cell) cell.remove();
+  refreshMultiBar();
+  if (!multiList.length) stopMulti();
+}
 function stopMulti(){
-  multiHls.forEach(h => { try { h.destroy(); } catch (e) {} });
-  multiHls = [];
+  Object.values(multiHlsMap).forEach(h => { try { h.destroy(); } catch (e) {} });
+  for (const k in multiHlsMap) delete multiHlsMap[k];
   document.getElementById('multigrid').innerHTML = '';
   document.getElementById('multi').style.display = 'none';
+  multiRunning = false;
+  refreshMultiBar();
 }
+document.getElementById('multiclear').onclick = () => { stopMulti(); multiList.length = 0; refreshMultiBar(); };
 document.getElementById('multiclose').onclick = stopMulti;
+document.getElementById('multiaddmore').onclick = () => {
+  // Overlay chhupao, videos chalti rahen — list se aur videos select karo.
+  document.getElementById('multi').style.display = 'none';
+  statusEl.textContent = '🎬 Multi chal rahi hai — jo video dalni hai us par "➕ Multi" dabao, wo wahi jud jayegi.';
+};
+function createMultiCell(v){
+  track('play', { source: v.source, title: v.title });
+  const cell = document.createElement('div'); cell.className = 'mcell'; cell.dataset.mid = v._mid;
+  cell.innerHTML = `<div class="fw"></div><div class="t"><span>${esc(v.title)}</span><button class="x" title="Hatao">✕</button></div>`;
+  const fw = cell.querySelector('.fw');
+  cell.querySelector('.x').onclick = () => removeMulti(v._mid);
+  if (v.file) {
+    fw.innerHTML = `<video controls autoplay playsinline loop src="/proxy?url=${encodeURIComponent(v.file)}"></video>`;
+  } else if (v.pagePath) {
+    const site = v.source.toLowerCase();
+    const hlsUrl = `/api/hls?site=${site}&path=${encodeURIComponent(v.pagePath)}`;
+    const mp4Url = `/api/stream?site=${site}&path=${encodeURIComponent(v.pagePath)}`;
+    fw.innerHTML = `<video controls autoplay playsinline></video>`;
+    const hv = fw.querySelector('video');
+    let fellBack = false;
+    const fallback = () => { if (!fellBack) { fellBack = true; hv.src = mp4Url; } };
+    if (window.Hls && Hls.isSupported()) {
+      const hls = new Hls({ maxBufferLength: 20 });
+      multiHlsMap[v._mid] = hls;
+      hls.loadSource(hlsUrl);
+      hls.attachMedia(hv);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        // 6 videos ik sath: quality 480p tak rakho taake atakay nahi.
+        const cap = hls.levels.reduce((best, l, i) => (l.height && l.height <= 480 ? i : best), 0);
+        hls.autoLevelCapping = cap;
+      });
+      hls.on(Hls.Events.ERROR, (e, data) => { if (data && data.fatal) fallback(); });
+    } else if (hv.canPlayType('application/vnd.apple.mpegurl')) {
+      hv.src = hlsUrl;
+      hv.addEventListener('error', fallback, { once: true });
+    } else fallback();
+  } else {
+    const sep = v.embedUrl.includes('?') ? '&' : '?';
+    fw.innerHTML = `<iframe src="${esc(v.embedUrl + sep + 'autoplay=1')}" allowfullscreen scrolling="no" allow="autoplay"></iframe>`;
+  }
+  document.getElementById('multigrid').appendChild(cell);
+}
 document.getElementById('multigo').onclick = () => {
   if (!multiList.length) return;
-  const grid2 = document.getElementById('multigrid');
-  grid2.innerHTML = '';
-  multiHls = [];
-  multiList.forEach((v, idx) => {
-    track('play', { source: v.source, title: v.title });
-    const cell = document.createElement('div'); cell.className = 'mcell';
-    cell.innerHTML = `<div class="fw"></div><div class="t"><span>${esc(v.title)}</span><button class="x">✕</button></div>`;
-    const fw = cell.querySelector('.fw');
-    cell.querySelector('.x').onclick = () => { cell.remove(); };
-    if (v.file) {
-      fw.innerHTML = `<video controls autoplay playsinline loop src="/proxy?url=${encodeURIComponent(v.file)}"></video>`;
-    } else if (v.pagePath) {
-      const site = v.source.toLowerCase();
-      const hlsUrl = `/api/hls?site=${site}&path=${encodeURIComponent(v.pagePath)}`;
-      const mp4Url = `/api/stream?site=${site}&path=${encodeURIComponent(v.pagePath)}`;
-      fw.innerHTML = `<video controls autoplay playsinline></video>`;
-      const hv = fw.querySelector('video');
-      let fellBack = false;
-      const fallback = () => { if (!fellBack) { fellBack = true; hv.src = mp4Url; } };
-      if (window.Hls && Hls.isSupported()) {
-        const hls = new Hls({ maxBufferLength: 20 });
-        multiHls.push(hls);
-        hls.loadSource(hlsUrl);
-        hls.attachMedia(hv);
-        hls.on(Hls.Events.MANIFEST_PARSED, () => {
-          // 6 videos ik sath: quality 480p tak rakho taake atakay nahi.
-          const cap = hls.levels.reduce((best, l, i) => (l.height && l.height <= 480 ? i : best), 0);
-          hls.autoLevelCapping = cap;
-        });
-        hls.on(Hls.Events.ERROR, (e, data) => { if (data && data.fatal) fallback(); });
-      } else if (hv.canPlayType('application/vnd.apple.mpegurl')) {
-        hv.src = hlsUrl;
-        hv.addEventListener('error', fallback, { once: true });
-      } else fallback();
-    } else {
-      const sep = v.embedUrl.includes('?') ? '&' : '?';
-      fw.innerHTML = `<iframe src="${esc(v.embedUrl + sep + 'autoplay=1')}" allowfullscreen scrolling="no" allow="autoplay"></iframe>`;
-    }
-    grid2.appendChild(cell);
-  });
+  if (!multiRunning) {
+    document.getElementById('multigrid').innerHTML = '';
+    multiList.forEach(createMultiCell);
+    multiRunning = true;
+    refreshMultiBar();
+  }
   document.getElementById('multi').style.display = 'block';
 };
 </script>
