@@ -58,7 +58,6 @@
     <input type="text" id="q" placeholder="Search..." />
     <button class="primary" id="go">Search</button>
     <button id="catbtn" style="background:#1d1d24;color:#eee;border:1px solid #2c2c35;border-radius:10px;padding:10px 14px;cursor:pointer">📂 Categories</button>
-    <button id="aussiebtn" style="background:#1d1d24;color:#eee;border:1px solid #2c2c35;border-radius:10px;padding:10px 14px;cursor:pointer">🇦🇺 Aussie Stars</button>
   </div>
 </header>
 
@@ -103,8 +102,6 @@ function render(d, reset){
     ? ''
     : mode === 'category'
     ? `📂 ${lastCat.name} — ${d.count} videos dikh rahe hain` + (d.failedSources.length? ` (fail: ${d.failedSources.join(', ')})` : '')
-    : mode === 'aussie'
-    ? `🇦🇺 Aussie Stars — ${d.count} videos dikh rahe hain`
     : `${d.totalCount.toLocaleString()} results mile — ${d.count} dikh rahe hain` + (d.failedSources.length? ` (fail: ${d.failedSources.join(', ')})` : '');
   for(const v of d.results){
     const card = document.createElement('div'); card.className='card';
@@ -203,35 +200,7 @@ function play(v){
 document.getElementById('close').onclick = () => { if(window._hls){ try{window._hls.destroy();}catch(e){} window._hls=null; } document.getElementById('modal').style.display='none'; document.getElementById('framewrap').innerHTML=''; };
 document.getElementById('go').onclick = () => search(true);
 document.getElementById('q').addEventListener('keydown', e => { if(e.key==='Enter') search(true); });
-moreBtn.onclick = () => { page++; if(mode==='latest') loadLatest(false); else if(mode==='category') loadCategoryPage(false); else if(mode==='aussie') loadAussie(false); else search(false); };
-
-// ---------- Aussie Stars (apni compilation: sab Australian stars ik list mein) ----------
-const AUSSIE_STARS = ['Sami Hayes', 'Jade Harper', 'Savannah Bond', 'Angela White', 'Hayley Davies'];
-document.getElementById('aussiebtn').onclick = () => { mode = 'aussie'; page = 1; grid.innerHTML = ''; loadAussie(true); };
-async function loadAussie(reset){
-  if (reset) statusEl.textContent = '🇦🇺 Aussie Stars load ho rahi hain...';
-  moreBtn.style.display = 'none';
-  try {
-    const settled = await Promise.allSettled(AUSSIE_STARS.map(n =>
-      fetch(`/api/search?q=${encodeURIComponent(n)}&site=all&page=${page}`).then(r => r.json())));
-    const buckets = settled.filter(s => s.status === 'fulfilled' && s.value && s.value.results)
-      .map(s => s.value.results);
-    const merged = []; const seen = new Set();
-    for (let i = 0; ; i++) {
-      let added = false;
-      for (const b of buckets) {
-        const v = b[i];
-        if (v) {
-          added = true;
-          const k = (v.source || '') + '|' + (v.title || '').toLowerCase();
-          if (!seen.has(k)) { seen.add(k); merged.push(v); }
-        }
-      }
-      if (!added) break;
-    }
-    render({ count: merged.length, results: merged, failedSources: [] }, reset);
-  } catch (e) { statusEl.textContent = 'Load fail ho gaya — thodi der baad phir try karo.'; }
-}
+moreBtn.onclick = () => { page++; if(mode==='latest') loadLatest(false); else if(mode==='category') loadCategoryPage(false); else search(false); };
 
 // ---------- Categories ----------
 let lastCat = null;
