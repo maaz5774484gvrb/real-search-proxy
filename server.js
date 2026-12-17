@@ -593,6 +593,9 @@ function handleWallpaper(req, res) {
   });
 }
 
+const MANIFEST_JSON = '{\n  "name": "SANGOONED",\n  "short_name": "SANGOONED",\n  "start_url": "/",\n  "scope": "/",\n  "display": "standalone",\n  "background_color": "#0a0a0e",\n  "theme_color": "#0a0a0e",\n  "icons": [\n    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },\n    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }\n  ]\n}';
+const SW_JS = "self.addEventListener('install', e => self.skipWaiting());\nself.addEventListener('activate', e => e.waitUntil(clients.claim()));\nself.addEventListener('fetch', e => { e.respondWith(fetch(e.request)); });\n";
+
 const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Allow-Headers': 'Range, Content-Type' });
@@ -612,6 +615,13 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/api/plist') return await handlePlist(req, res, u.searchParams);
     if (u.pathname === '/hls.min.js') return await handleHlsJs(req, res);
     if (u.pathname === '/wallpaper.mp4') return handleWallpaper(req, res);
+    if (u.pathname === '/manifest.webmanifest') { res.writeHead(200, { 'Content-Type': 'application/manifest+json' }); return res.end(MANIFEST_JSON); }
+    if (u.pathname === '/sw.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end(SW_JS); }
+    if (u.pathname === '/icon-192.png' || u.pathname === '/icon-512.png') {
+      const f = path.join(__dirname, u.pathname.slice(1));
+      return fs.readFile(f, (err, buf) => { if (err) { res.writeHead(404); return res.end('no icon'); }
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' }); res.end(buf); });
+    }
     if (u.pathname === '/api/track' && req.method === 'POST') return handleTrackBeacon(req, res);
     if (u.pathname === '/api/thumb' || u.pathname === '/proxy') return await handleProxy(req, res, u.searchParams);
     if (u.pathname === '/watch') return handleWatch(req, res, u.searchParams);
