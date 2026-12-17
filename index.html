@@ -107,6 +107,7 @@
     <button id="close">✕ Close</button>
     <h3 id="mtitle"></h3>
     <div class="framewrap" id="framewrap"></div>
+    <div style="margin-top:10px"><button id="pipbtn" class="navbtn">📺 Choti window (PiP)</button></div>
     <div id="qrow" style="display:none;margin-top:10px"><label style="font-size:13px;color:#aaa">Quality: </label><select id="qsel" style="background:#1d1d24;color:#eee;border:1px solid #2c2c35;border-radius:8px;padding:5px 8px"></select></div>
     <p class="note" id="mnote"></p>
   </div>
@@ -477,6 +478,27 @@ document.getElementById('installbtn').onclick = async () => {
     statusEl.textContent = '📱 iPhone par: neeche Share wala button dabao, phir "Add to Home Screen" chuno — SANGOONED app ban jayegi.';
   } else {
     statusEl.textContent = '📱 Chrome ke upar wale ⋮ menu mein "Install app" ya "Add to Home screen" dabao — SANGOONED app ban jayegi. (Agar pehle se lagi hai to icon home screen par hoga.)';
+  }
+};
+
+// ---------- Choti window (Picture-in-Picture) ----------
+document.getElementById('pipbtn').onclick = async () => {
+  const note = document.getElementById('mnote');
+  const v = document.querySelector('#framewrap video');
+  if (!v) {
+    note.textContent = '📺 Ye video Pornhub/EPorner wali hai, is mein choti window nahi banti. XVideos/XNXX/RedGIFs wali video par try karo.';
+    return;
+  }
+  try {
+    if (document.pictureInPictureElement) { await document.exitPictureInPicture(); }
+    else if (document.pictureInPictureEnabled && v.requestPictureInPicture) {
+      await v.requestPictureInPicture();
+      note.textContent = '📺 Choti window ban gayi! Ab doosra kaam bhi kar sakte ho, video chalti rahegi.';
+    } else {
+      note.textContent = '📺 Tumhara browser choti window support nahi karta. Chrome mein try karo.';
+    }
+  } catch(e) {
+    note.textContent = '📺 Choti window nahi bani — pehle video chala lo, phir ye button dabao.';
   }
 };
 </script>
