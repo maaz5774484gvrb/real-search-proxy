@@ -41,6 +41,9 @@
   a{color:#ff8fab}
   .btnrow{display:flex;gap:6px}
   .btnrow .play{flex:1}
+  .navbtn{background:#1d1d24;color:#eee;border:1px solid #2c2c35;border-radius:10px;padding:9px 12px;cursor:pointer;font-size:13px}
+  .navbtn:hover{border-color:#e5534b;color:#fff}
+  .favbtn{background:#232329;border:1px solid #333;color:#fff;border-radius:8px;padding:8px 10px;cursor:pointer;font-size:13px}
   .multiadd{background:#232329;border:1px solid #333;color:#fff;border-radius:8px;padding:8px 10px;cursor:pointer;font-size:13px}
   #multibar{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:55;display:none;gap:8px;align-items:center;background:rgba(20,20,25,.95);border:1px solid #2c2c35;border-radius:999px;padding:8px 12px;box-shadow:0 6px 24px rgba(0,0,0,.5)}
   #multibar button{border:none;border-radius:999px;padding:8px 14px;cursor:pointer;font-weight:700}
@@ -75,6 +78,12 @@
     <input type="text" id="q" placeholder="Search..." />
     <button class="primary" id="go">Search</button>
     <button id="catbtn" style="background:#1d1d24;color:#eee;border:1px solid #2c2c35;border-radius:10px;padding:10px 14px;cursor:pointer">📂 Categories</button>
+  </div>
+  <div class="row" style="margin-top:8px;flex-wrap:wrap">
+    <button class="navbtn" id="favbtn">❤️ Pasandeeda</button>
+    <button class="navbtn" id="histbtn">🕐 History</button>
+    <button class="navbtn" id="trendbtn">🔥 Trending</button>
+    <button class="navbtn" id="randbtn">🎲 Random</button>
   </div>
 </header>
 
@@ -124,6 +133,10 @@ function render(d, reset){
   if(reset && !d.results.length){ statusEl.textContent = 'Koi result nahi mila. Kuch aur likh kar dekho.'; return; }
   if(reset) statusEl.textContent = mode === 'latest'
     ? ''
+    : mode === 'list'
+    ? d.listLabel || ''
+    : mode === 'trending'
+    ? `🔥 Trending — ${d.count} videos dikh rahe hain`
     : mode === 'category'
     ? `📂 ${lastCat.name} — ${d.count} videos dikh rahe hain` + (d.failedSources.length? ` (fail: ${d.failedSources.join(', ')})` : '')
     : `${d.totalCount.toLocaleString()} results mile — ${d.count} dikh rahe hain` + (d.failedSources.length? ` (fail: ${d.failedSources.join(', ')})` : '');
@@ -133,9 +146,12 @@ function render(d, reset){
       <div class="b">
       <h3>${esc(v.title)}</h3>
       <div class="meta"><span>⏱ ${esc(v.duration||'')}</span>${v.rating?`<span>★ ${v.rating}%</span>`:''}<span>👁 ${Number(v.views||0).toLocaleString()}</span></div>
-      <div class="btnrow"><button class="play">▶ Play here</button><button class="multiadd" title="Multi-Play mein dalo">➕ Multi</button></div></div>`;
+      <div class="btnrow"><button class="play">▶ Play here</button><button class="multiadd" title="Multi-Play mein dalo">➕ Multi</button><button class="favbtn" title="Pasandeeda mein dalo">🤍</button></div></div>`;
     card.querySelector('.play').onclick = () => play(v);
     card.querySelector('.multiadd').onclick = () => addMulti(v);
+    const fb = card.querySelector('.favbtn');
+    fb.textContent = isFav(v) ? '❤️' : '🤍';
+    fb.onclick = () => { toggleFav(v); fb.textContent = isFav(v) ? '❤️' : '🤍'; };
     grid.appendChild(card);
   }
   moreBtn.style.display = d.results.length >= 10 ? 'block' : 'none';
@@ -184,6 +200,7 @@ async function search(reset=true){
 function play(v){
   // Anonymous play counter for the owner's stats page (no personal data).
   track('play', { source: v.source, title: v.title });
+  saveHistory(v);
   document.getElementById('mtitle').textContent = v.title;
   document.getElementById('qrow').style.display = 'none';
   if (v.file) {
@@ -225,7 +242,7 @@ function play(v){
 document.getElementById('close').onclick = () => { if(window._hls){ try{window._hls.destroy();}catch(e){} window._hls=null; } document.getElementById('modal').style.display='none'; document.getElementById('framewrap').innerHTML=''; };
 document.getElementById('go').onclick = () => search(true);
 document.getElementById('q').addEventListener('keydown', e => { if(e.key==='Enter') search(true); });
-moreBtn.onclick = () => { page++; if(mode==='latest') loadLatest(false); else if(mode==='category') loadCategoryPage(false); else search(false); };
+moreBtn.onclick = () => { page++; if(mode==='latest') loadLatest(false); else if(mode==='trending') loadTrending(false); else if(mode==='category') loadCategoryPage(false); else if(mode==='list') moreBtn.style.display='none'; else search(false); };
 
 // ---------- Categories ----------
 let lastCat = null;
@@ -372,6 +389,70 @@ document.getElementById('multigo').onclick = () => {
     refreshMultiBar();
   }
   document.getElementById('multi').style.display = 'block';
+};
+
+// ---------- Pasandeeda / History / Trending / Random ----------
+const vidKey = v => (v.source || '') + '|' + (v.id || v.pagePath || v.embedUrl || v.file || v.title);
+const slimVid = v => ({ source: v.source, id: v.id, title: v.title, thumb: v.thumb, duration: v.duration, views: v.views, rating: v.rating, embedUrl: v.embedUrl, pagePath: v.pagePath, file: v.file, url: v.url });
+function loadList(key){ try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch(e){ return []; } }
+function storeList(key, arr){ try { localStorage.setItem(key, JSON.stringify(arr)); } catch(e){} }
+function isFav(v){ return loadList('sg_favs').some(x => vidKey(x) === vidKey(v)); }
+function toggleFav(v){
+  let favs = loadList('sg_favs');
+  if (favs.some(x => vidKey(x) === vidKey(v))) { favs = favs.filter(x => vidKey(x) !== vidKey(v)); statusEl.textContent = '🤍 Pasandeeda se hata di.'; }
+  else { favs.unshift(slimVid(v)); statusEl.textContent = '❤️ Pasandeeda mein dal di!'; }
+  storeList('sg_favs', favs.slice(0, 200));
+  if (mode === 'list' && lastListKind === 'fav') showList('fav');
+}
+function saveHistory(v){
+  let hist = loadList('sg_history').filter(x => vidKey(x) !== vidKey(v));
+  hist.unshift(slimVid(v));
+  storeList('sg_history', hist.slice(0, 60));
+}
+let lastListKind = '';
+function showList(kind){
+  lastListKind = kind;
+  mode = 'list'; page = 1;
+  const items = loadList(kind === 'fav' ? 'sg_favs' : 'sg_history');
+  grid.innerHTML = '';
+  if (!items.length) {
+    statusEl.textContent = kind === 'fav'
+      ? '❤️ Abhi koi pasandeeda video nahi — kisi video par 🤍 dabao, yahan aa jayegi.'
+      : '🕐 Abhi history khali hai — jo video chalao ge, yahan aa jayegi.';
+    moreBtn.style.display = 'none';
+    return;
+  }
+  render({ count: items.length, totalCount: items.length, results: items, failedSources: [],
+           listLabel: (kind === 'fav' ? '❤️ Pasandeeda' : '🕐 History') + ` — ${items.length} videos` }, true);
+  moreBtn.style.display = 'none';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+document.getElementById('favbtn').onclick = () => showList('fav');
+document.getElementById('histbtn').onclick = () => showList('hist');
+async function loadTrending(reset = true){
+  mode = 'trending';
+  if (reset) { page = 1; grid.innerHTML = ''; statusEl.textContent = '🔥 Trending load ho rahi hai...'; }
+  try {
+    const r = await fetch(`/api/trending?page=${page}`);
+    const d = await r.json();
+    render(d, reset);
+  } catch(e) { statusEl.textContent = 'Trending load fail ho gayi — thodi der baad phir try karo.'; }
+  if (reset) window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+document.getElementById('trendbtn').onclick = () => loadTrending(true);
+document.getElementById('randbtn').onclick = async () => {
+  statusEl.textContent = '🎲 Random video dhund raha hoon...';
+  try {
+    const p = 1 + Math.floor(Math.random() * 5);
+    const src = Math.random() < 0.5 ? '/api/trending' : '/api/latest';
+    const r = await fetch(`${src}?page=${p}`);
+    const d = await r.json();
+    const pool = (d.results || []).filter(v => v.embedUrl || v.pagePath || v.file);
+    if (!pool.length) { statusEl.textContent = '🎲 Random nahi mili, dobara dabao.'; return; }
+    const v = pool[Math.floor(Math.random() * pool.length)];
+    statusEl.textContent = '🎲 Ye lo random video!';
+    play(v);
+  } catch(e) { statusEl.textContent = '🎲 Random fail ho gaya, dobara dabao.'; }
 };
 </script>
 </body>

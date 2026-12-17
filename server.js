@@ -84,10 +84,10 @@ async function searchEporner(q, page, order = 'top-weekly', categoryId = '') {
   };
 }
 
-async function searchPornhub(q, page, category = '') {
+async function searchPornhub(q, page, category = '', ordering = '') {
   const u = category
     ? `https://www.pornhub.com/webmasters/search?id=1337&search=&category=${encodeURIComponent(category)}&page=${page}`
-    : `https://www.pornhub.com/webmasters/search?id=1337&search=${encodeURIComponent(q)}&page=${page}`;
+    : `https://www.pornhub.com/webmasters/search?id=1337&search=${encodeURIComponent(q)}&page=${page}${ordering ? '&ordering=' + ordering : ''}`;
   const d = await fetchJson(u);
   return {
     total: (d.videos || []).length,
@@ -351,6 +351,25 @@ async function handleLatest(req, res, params) {
   sendJson(res, 200, { ok: true, mode: 'latest', page, totalCount: total, failedSources, count: merged.length, results: merged });
 }
 
+async function handleTrending(req, res, params) {
+  const page = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
+  const settled = await Promise.allSettled([searchEporner('', page, 'top-weekly'), searchPornhub('', page, '', 'mostviewed'), searchXvideos('', page)]);
+  const failedSources = [];
+  let total = 0; const buckets = [];
+  settled.forEach((s, i) => {
+    if (s.status === 'fulfilled') { total += s.value.total || 0; buckets.push(s.value.results); }
+    else failedSources.push(['eporner', 'pornhub', 'xvideos'][i]);
+  });
+  const merged = [];
+  for (let i = 0; ; i++) {
+    let added = false;
+    for (const b of buckets) if (b[i]) { merged.push(b[i]); added = true; }
+    if (!added) break;
+  }
+  for (const r of merged) if (r.thumb) r.thumb = `/api/thumb?url=${encodeURIComponent(r.thumb)}`;
+  sendJson(res, 200, { ok: true, mode: 'trending', page, totalCount: total, failedSources, count: merged.length, results: merged });
+}
+
 // ---------- Categories ----------
 // Lists are cached for an hour. XNXX shares XVideos' platform + category
 // ids (verified: /c/<slug> works identically there); XNXX's own /categories
@@ -586,6 +605,7 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/api/categories') return await handleCategories(req, res, u.searchParams);
     if (u.pathname === '/api/category') return await handleCategoryBrowse(req, res, u.searchParams);
     if (u.pathname === '/api/latest') return await handleLatest(req, res, u.searchParams);
+    if (u.pathname === '/api/trending') return await handleTrending(req, res, u.searchParams);
     if (u.pathname === '/api/myip') { const info = await fetchJson('https://ipinfo.io/json'); return sendJson(res, 200, { ok: true, serverLocation: info }); }
     if (u.pathname === '/api/stream') return await handleStream(req, res, u.searchParams);
     if (u.pathname === '/api/hls') return await handleHls(req, res, u.searchParams);
