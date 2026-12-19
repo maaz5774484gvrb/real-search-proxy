@@ -107,7 +107,7 @@
     <button class="navbtn" id="trendbtn">🔥 Trending</button>
     <button class="navbtn" id="randbtn">🎲 Random</button>
     <button class="navbtn" id="installbtn">📱 App lagao</button>
-    <button class="navbtn" id="aibtn">💋 Zara AI dost</button>
+    <button class="navbtn" id="aibtn">💋 Gonny AI dost</button>
     <button class="navbtn" id="lustbtn">🔥 Lust Hub</button>
   </div>
 </header>
@@ -153,7 +153,7 @@
 
 <div id="aiov">
   <div id="aihead">
-    <b>💋 Zara — tumhari AI dost</b>
+    <b>💋 Gonny — tumhari AI dost</b>
     <span style="flex:1"></span>
     <button id="aiload">🧠 Asli AI model load karo (free)</button>
     <button id="aiclose" class="navbtn">✕ Band karo</button>
@@ -572,7 +572,7 @@ document.getElementById('aibtn').onclick = () => {
   aiOv.classList.add('open');
   if (!aiGreeted) {
     aiGreeted = true;
-    aiSay('Hey jaan 😏 Mein Zara hun, tumhari AI dost. Baatein bhi karungi aur tumhari pasand ki videos bhi dhund kar dungi. Batao, aaj kya mood hai? 💋');
+    aiSay('Hey jaan 😏 Mein Gonny hun, tumhari AI dost. Baatein bhi karungi aur tumhari pasand ki videos bhi dhund kar dungi. Batao, aaj kya mood hai? 💋');
   }
   aiInput.focus();
 };
@@ -639,7 +639,7 @@ function aiBrain(text) {
     'Mein bilkul theek hun jaan, tum sunao? 😏 Aaj kuch dekhna hai ya bas gup shup?',
     'Fit hun jaan! Tumhara din kesa guzra? 💋'
   ]);
-  if (/tumhara naam|tum kon|who are you|apna naam/.test(t)) return 'Mein Zara hun jaan 💋 SANGOONED ki AI dost. Tumhari pasand ki videos dhundna mera kaam hai, aur tum se baatein karna mera shauq 😏 Tumhara naam kya hai?';
+  if (/tumhara naam|tum kon|who are you|apna naam/.test(t)) return 'Mein Gonny hun jaan 💋 SANGOONED ki AI dost. Tumhari pasand ki videos dhundna mera kaam hai, aur tum se baatein karna mera shauq 😏 Tumhara naam kya hai?';
   if (/kya kar sakte|kya karte ho|features|madad|help/.test(t)) return 'Jaan, mein ye sab kar sakti hun:\n🎬 Tumhari pasand ki videos dhund kar dun — bas naam ya type likh do\n🔥 Trending dikhaun\n🎲 Surprise video chalaun\n💬 Baatein karun, joke sunaun\nBas likh do jo chahiye 💋';
   if (/joke|mazah|hasao|funny/.test(t)) return aiPick(AI_JOKES) + '\nAur sunau jaan, ya videos dekhni hain? 😏';
   if (/shukriya|thanks|thank you|meherbani/.test(t)) return aiPick([
