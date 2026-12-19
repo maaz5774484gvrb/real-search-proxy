@@ -652,9 +652,12 @@ function aiBrain(text) {
 
 async function aiReply(text) {
   const q = aiQuery(text);
-  const wantsVideo = q.length > 0 && /(video|dikha|chala|dhund|search|lao|chahiye|chaiye)/i.test(text) || (q.split(' ').length >= 1 && q.length > 3 && !aiEngine);
+  const chatty = /(salam|salaam|hello|\bhi\b|\bhey\b|kya haal|kese ho|kaisay ho|how are|tumhara naam|tum kon|who are you|apna naam|kya kar sakte|kya karte ho|joke|mazah|hasao|funny|shukriya|thanks|thank you|allah hafiz|khuda hafiz|\bbye\b|chalta hun|ja raha|waqt|time kya|kitne baje|bore|boring|udaas|\bsad\b|thak gaya|pareshan|bhook|khana|\bchai\b|mera naam|mein \w+ hun|i am \w+)/i.test(text);
+  if (chatty && !aiEngine) { aiSay(aiBrain(text)); return; }
+  const wantsVideo = q.length > 0 && /(video|dikha|chala|dhund|search|lao|chahiye|chaiye)/i.test(text);
   if (wantsVideo && q) return aiFindVideos(q);
   if (/trending|best|top|achi|nayi|new/i.test(text)) return aiFindVideos('');
+  if (!aiEngine && q && q.split(' ').length <= 3 && !/\?$/.test(text.trim())) return aiFindVideos(q);
   if (aiEngine) {
     const wait = aiSay('🤔 Soch raha hun...');
     try {
