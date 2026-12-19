@@ -139,6 +139,21 @@
 </div>
 
 <script src="/hls.min.js"></script>
+
+<div id="aiov">
+  <div id="aihead">
+    <b>🤖 AI dost</b>
+    <span style="flex:1"></span>
+    <button id="aiload">🧠 Asli AI model load karo (free)</button>
+    <button id="aiclose" class="navbtn">✕ Band karo</button>
+  </div>
+  <div id="aimsgs"></div>
+  <div id="airow">
+    <input id="aiinput" placeholder="Likho... maslan: mujhe beach wali videos dikhao" autocomplete="off">
+    <button id="aisend">Bhejo</button>
+  </div>
+</div>
+
 <script>
 let page = 1, mode = 'latest', lastQ = '', lastSite = 'all';
 const grid = document.getElementById('grid');
@@ -631,18 +646,5 @@ document.getElementById('aiload').onclick = async () => {
 };
 </script>
 
-<div id="aiov">
-  <div id="aihead">
-    <b>🤖 AI dost</b>
-    <span style="flex:1"></span>
-    <button id="aiload">🧠 Asli AI model load karo (free)</button>
-    <button id="aiclose" class="navbtn">✕ Band karo</button>
-  </div>
-  <div id="aimsgs"></div>
-  <div id="airow">
-    <input id="aiinput" placeholder="Likho... maslan: mujhe beach wali videos dikhao" autocomplete="off">
-    <button id="aisend">Bhejo</button>
-  </div>
-</div>
 </body>
 </html>
