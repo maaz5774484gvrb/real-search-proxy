@@ -107,7 +107,7 @@
     <button class="navbtn" id="trendbtn">🔥 Trending</button>
     <button class="navbtn" id="randbtn">🎲 Random</button>
     <button class="navbtn" id="installbtn">📱 App lagao</button>
-    <button class="navbtn" id="aibtn">🤖 AI dost</button>
+    <button class="navbtn" id="aibtn">💋 Zara AI dost</button>
   </div>
 </header>
 
@@ -142,12 +142,19 @@
 
 <div id="aiov">
   <div id="aihead">
-    <b>🤖 AI dost</b>
+    <b>💋 Zara — tumhari AI dost</b>
     <span style="flex:1"></span>
     <button id="aiload">🧠 Asli AI model load karo (free)</button>
     <button id="aiclose" class="navbtn">✕ Band karo</button>
   </div>
   <div id="aimsgs"></div>
+  
+  <div id="aichips" style="display:flex;gap:8px;padding:10px 16px 0;flex-wrap:wrap">
+    <button class="navbtn aichip">🔥 Trending dikhao</button>
+    <button class="navbtn aichip">🎲 Surprise karo</button>
+    <button class="navbtn aichip">😂 Joke sunao</button>
+    <button class="navbtn aichip">💋 Kuch shararti sa dikhao</button>
+  </div>
   <div id="airow">
     <input id="aiinput" placeholder="Likho... maslan: mujhe beach wali videos dikhao" autocomplete="off">
     <button id="aisend">Bhejo</button>
@@ -554,7 +561,7 @@ document.getElementById('aibtn').onclick = () => {
   aiOv.classList.add('open');
   if (!aiGreeted) {
     aiGreeted = true;
-    aiSay('Bhai! 😎 Mein tumhara AI dost hun. Baatein bhi kar sakta hun aur videos bhi dhund kar dunga — bas likh do, maslan "beach wali dikhao" ya kisi star ka naam. Bari AI chat chahiye to upar wala 🧠 button dabao, model tumhare browser mein hi chalega, bilkul free.');
+    aiSay('Hey jaan 😏 Mein Zara hun, tumhari AI dost. Baatein bhi karungi aur tumhari pasand ki videos bhi dhund kar dungi. Batao, aaj kya mood hai? 💋');
   }
   aiInput.focus();
 };
@@ -611,27 +618,27 @@ function aiBrain(text) {
   if (mName) {
     const n = mName[1] || mName[2] || mName[3];
     localStorage.setItem('sg_name', n);
-    return 'Wah bhai, ' + n + '! Naam yaad kar liya maine 😎 Ab batao, videos dekhni hain ya baatein karni hain?';
+    return 'Wah, ' + n + ' 😏 Naam yaad kar liya maine. Ab batao jaan, videos dekhni hain ya mujh se baatein karni hain? 💋';
   }
   if (/\b(salam|salaam|hello|hi|hey|aoa)\b/.test(t)) return aiPick([
-    'Walaikum bhai! 😎 Kya haal hai? Videos dekhni hain ya bas baatein?',
-    'Hello bhai! Mein hazir hun. Batao aaj kya mood hai?'
+    'Hey jaan 😏 Kya haal hai? Videos dekhni hain ya bas mujh se baatein?',
+    'Hello handsome 😎 Mein hazir hun. Batao aaj kya mood hai?'
   ]);
   if (/kya haal|kese ho|kaisay ho|how are/.test(t)) return aiPick([
-    'Mein bilkul theek hun bhai, tum sunao? 😎 Aaj kuch dekhna hai ya bas gup shup?',
-    'Fit hun bhai! Tumhara din kesa guzra?'
+    'Mein bilkul theek hun jaan, tum sunao? 😏 Aaj kuch dekhna hai ya bas gup shup?',
+    'Fit hun jaan! Tumhara din kesa guzra? 💋'
   ]);
-  if (/tumhara naam|tum kon|who are you|apna naam/.test(t)) return 'Mein SANGOONED ka AI dost hun bhai 🤖 Videos dhundna mera kaam hai, aur baatein karna mera shauq. Tumhara naam kya hai?';
-  if (/kya kar sakte|kya karte ho|features|madad|help/.test(t)) return 'Bhai, mein ye kar sakta hun:\n🎬 Videos dhund kar dun — bas naam ya type likh do\n🔥 Trending dikhaun\n🎲 Random video chalaun\n💬 Baatein karun, joke sunaun\nBas likh do jo chahiye!';
-  if (/joke|mazah|hasao|funny/.test(t)) return aiPick(AI_JOKES) + '\nAur sunau ya videos dekhni hain?';
+  if (/tumhara naam|tum kon|who are you|apna naam/.test(t)) return 'Mein Zara hun jaan 💋 SANGOONED ki AI dost. Tumhari pasand ki videos dhundna mera kaam hai, aur tum se baatein karna mera shauq 😏 Tumhara naam kya hai?';
+  if (/kya kar sakte|kya karte ho|features|madad|help/.test(t)) return 'Jaan, mein ye sab kar sakti hun:\n🎬 Tumhari pasand ki videos dhund kar dun — bas naam ya type likh do\n🔥 Trending dikhaun\n🎲 Surprise video chalaun\n💬 Baatein karun, joke sunaun\nBas likh do jo chahiye 💋';
+  if (/joke|mazah|hasao|funny/.test(t)) return aiPick(AI_JOKES) + '\nAur sunau jaan, ya videos dekhni hain? 😏';
   if (/shukriya|thanks|thank you|meherbani/.test(t)) return aiPick([
-    'Koi baat nahi bhai, yehi to mera kaam hai 😎',
-    'Khushi hui bhai! Aur kuch chahiye to bas likh do.'
+    'Koi baat nahi jaan, tumhare liye hi to hun 💋',
+    'Khushi hui jaan! Aur kuch chahiye to bas likh do 😏'
   ]);
-  if (/allah hafiz|bye|khuda hafiz|chalta hun|ja raha/.test(t)) return 'Allah Hafiz bhai! 👋 Jab dil kare aa jana, mein yahin hun.';
+  if (/allah hafiz|bye|khuda hafiz|chalta hun|ja raha/.test(t)) return 'Allah Hafiz jaan! 👋 Jab dil kare aa jana, mein tumhara intezaar karungi 💋';
   if (/waqt|time kya|kitne baje/.test(t)) return 'Bhai, abhi ' + new Date().toLocaleTimeString('en-PK', { hour: 'numeric', minute: '2-digit' }) + ' baje hain ⏰';
-  if (/bore|boring|udaas|sad|thak gaya|pareshan/.test(t)) return 'Arre bhai, mood theek karte hain 😎 Kuch mazay ki videos dun, ya joke sunau? Bas "trending" likh do ya "joke".';
-  if (/bhook|khana|chai/.test(t)) return 'Bhai, khana to mein nahi khila sakta 😅 lekin videos ki dawat pakki hai. Kya dekhna hai?';
+  if (/bore|boring|udaas|sad|thak gaya|pareshan/.test(t)) return 'Arre jaan, mood theek karte hain 😏 Kuch mazay ki videos dun, ya joke sunau? Bas "trending" likh do ya "joke" 💋';
+  if (/bhook|khana|chai/.test(t)) return 'Jaan, khana to mein nahi khila sakti 😅 lekin videos ki dawat pakki hai. Kya dekhna hai? 💋';
   if (/pasand|favourite|favorite/.test(t)) return 'Bhai, tumhari pasandeeda videos ❤️ Pasandeeda button mein save hoti hain. Wahan se dekh lo, ya mujhe kisi star ka naam bata do, uski videos la deta hun.';
   if (/acha|theek hai|ok|sahi hai|good|nice|zabardast/.test(t)) return aiPick([
     'Zabardast bhai 😎 Aur batao, kuch dekhna hai?',
@@ -639,6 +646,14 @@ function aiBrain(text) {
   ]);
   if (/nahi|naa|no\b/.test(t)) return 'Theek hai bhai, koi zabardasti nahi 😎 Jab dil kare, bas likh dena.';
   if (/haan|han\b|yes|ji\b/.test(t)) return 'Batao bhai, kya dekhna hai? Star ka naam ya type likh do, mein dhund kar deta hun 🎬';
+
+  if (/shararti|naughty|hot|sexy|maza|mazay/.test(t)) return aiPick([
+    'Uff, shararti mood hai jaan 😏 Bas batao kis type ki videos chahiye, mein dhund kar deti hun 💋',
+    'Aaj to full mood mein ho jaan 🔥 Naam ya type likh do, videos hazir kar deti hun.'
+  ]);
+  if (/surprise|kuch bhi|jo marzi|tum chuno/.test(t)) return '__SURPRISE__';
+  if (/pyar|love|miss|yaad/.test(t)) return 'Aww jaan 😏 Mein bhi tumhe yaad karti hun. Ab batao, kuch dekhna hai ya bas baatein? 💋';
+  if (/khubsurat|beautiful|pretty|cute|achi lagti/.test(t)) return 'Shukriya jaan, tum bhi bohat handsome ho 😏💋 Ab batao, kya dekhna hai?';
   if (/\?$/.test(text.trim())) return aiPick([
     'Acha sawal hai bhai 🤔 Mein abhi seekh raha hun. Videos ke baray mein poochna hai to naam likh do, foran dhund dunga.',
     'Bhai, is ka jawab mere paas pakka nahi 😅 lekin videos dhundne mein mein champion hun — try kar ke dekho!'
@@ -652,8 +667,8 @@ function aiBrain(text) {
 
 async function aiReply(text) {
   const q = aiQuery(text);
-  const chatty = /(salam|salaam|hello|\bhi\b|\bhey\b|kya haal|kese ho|kaisay ho|how are|tumhara naam|tum kon|who are you|apna naam|kya kar sakte|kya karte ho|joke|mazah|hasao|funny|shukriya|thanks|thank you|allah hafiz|khuda hafiz|\bbye\b|chalta hun|ja raha|waqt|time kya|kitne baje|bore|boring|udaas|\bsad\b|thak gaya|pareshan|bhook|khana|\bchai\b|mera naam|mein \w+ hun|i am \w+)/i.test(text);
-  if (chatty && !aiEngine) { aiSay(aiBrain(text)); return; }
+  const chatty = /(salam|salaam|hello|\bhi\b|\bhey\b|kya haal|kese ho|kaisay ho|how are|tumhara naam|tum kon|who are you|apna naam|kya kar sakte|kya karte ho|joke|mazah|hasao|funny|shukriya|thanks|thank you|allah hafiz|khuda hafiz|\bbye\b|chalta hun|ja raha|waqt|time kya|kitne baje|bore|boring|udaas|\bsad\b|thak gaya|pareshan|bhook|khana|\bchai\b|mera naam|mein \w+ hun|i am \w+|shararti|naughty|surprise|kuch bhi|pyar|miss|khubsurat|beautiful|cute)/i.test(text);
+  if (chatty && !aiEngine) { const r = aiBrain(text); if (r === '__SURPRISE__') return aiFindVideos(''); aiSay(r); return; }
   const wantsVideo = q.length > 0 && /(video|dikha|chala|dhund|search|lao|chahiye|chaiye)/i.test(text);
   if (wantsVideo && q) return aiFindVideos(q);
   if (/trending|best|top|achi|nayi|new/i.test(text)) return aiFindVideos('');
@@ -680,6 +695,7 @@ function aiSend() {
   aiReply(text);
 }
 document.getElementById('aisend').onclick = aiSend;
+document.querySelectorAll('.aichip').forEach(c => c.onclick = () => { const text = c.textContent.replace(/^\S+\s/, ''); aiSay(text, 'me'); aiReply(text); });
 aiInput.addEventListener('keydown', e => { if (e.key === 'Enter') aiSend(); });
 
 document.getElementById('aiload').onclick = async () => {
