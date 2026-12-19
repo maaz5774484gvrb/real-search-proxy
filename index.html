@@ -64,6 +64,23 @@
   .mcell video,.mcell iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
   .mcell .t{display:flex;justify-content:space-between;gap:6px;padding:6px 8px;font-size:12px;color:#ccc}
   .mcell .x{background:none;border:none;color:#ff8fab;cursor:pointer;font-size:14px}
+
+  #aiov{position:fixed;inset:0;background:rgba(8,8,12,.94);z-index:60;display:none;flex-direction:column}
+  #aiov.open{display:flex}
+  #aihead{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #2c2c35}
+  #aihead b{font-size:16px}
+  #aimsgs{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+  .aimsg{max-width:82%;padding:10px 13px;border-radius:14px;font-size:14px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+  .aimsg.me{align-self:flex-end;background:#e5534b;color:#fff;border-bottom-right-radius:4px}
+  .aimsg.bot{align-self:flex-start;background:#1d1d24;border:1px solid #2c2c35;border-bottom-left-radius:4px}
+  .aivids{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;max-width:100%}
+  .aivid{background:#17171c;border:1px solid #2c2c35;border-radius:10px;overflow:hidden;cursor:pointer}
+  .aivid img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:#222}
+  .aivid div{padding:6px 8px;font-size:11px;line-height:1.3}
+  #airow{display:flex;gap:8px;padding:12px 16px;border-top:1px solid #2c2c35}
+  #aiinput{flex:1;background:#1d1d24;color:#eee;border:1px solid #2c2c35;border-radius:10px;padding:11px 13px;font-size:14px;outline:none}
+  #aisend{background:#e5534b;color:#fff;border:none;border-radius:10px;padding:0 18px;cursor:pointer;font-size:14px}
+  #aiload{background:#1d1d24;color:#eee;border:1px solid #2c2c35;border-radius:10px;padding:8px 12px;cursor:pointer;font-size:12px}
 </style>
 </head>
 <body>
@@ -90,6 +107,7 @@
     <button class="navbtn" id="trendbtn">🔥 Trending</button>
     <button class="navbtn" id="randbtn">🎲 Random</button>
     <button class="navbtn" id="installbtn">📱 App lagao</button>
+    <button class="navbtn" id="aibtn">🤖 AI dost</button>
   </div>
 </header>
 
@@ -501,6 +519,130 @@ document.getElementById('pipbtn').onclick = async () => {
     note.textContent = '📺 Choti window nahi bani — pehle video chala lo, phir ye button dabao.';
   }
 };
+
+// ---------- AI dost chat ----------
+const aiOv = document.getElementById('aiov');
+const aiMsgs = document.getElementById('aimsgs');
+const aiInput = document.getElementById('aiinput');
+let aiEngine = null, aiLoading = false, aiGreeted = false;
+const aiHistory = [{ role: 'system', content: 'Tum SANGOONED website ke AI dost ho. Roman Urdu mein choti, dostana baat karo. User videos mange to kaho ke tum dhund kar de rahe ho. Jawab 2-3 jumlon se zyada na ho.' }];
+
+function aiSay(text, who) {
+  const d = document.createElement('div');
+  d.className = 'aimsg ' + (who || 'bot');
+  d.textContent = text;
+  aiMsgs.appendChild(d);
+  aiMsgs.scrollTop = aiMsgs.scrollHeight;
+  return d;
+}
+document.getElementById('aibtn').onclick = () => {
+  aiOv.classList.add('open');
+  if (!aiGreeted) {
+    aiGreeted = true;
+    aiSay('Salaam bhai! 😎 Mein tumhara AI dost hun. Jo videos chahiye, bas likh do — maslan "beach wali dikhao" ya kisi star ka naam. Asli AI se chat karni hai to upar wala 🧠 button dabao, model tumhare browser mein hi chalega, bilkul free.');
+  }
+  aiInput.focus();
+};
+document.getElementById('aiclose').onclick = () => aiOv.classList.remove('open');
+
+const AI_FILLER = new Set(('mujhe mujhy dikhao dikha do chahiye chaiye video videos wali wala walay wale ki ka ke ko hai hain ho kuch achi acha achay best top new nayi please bhai yar yaar please show me some the a an of for with and or play chalao lao dhundo dhund search karo kar').split(' '));
+function aiQuery(text) {
+  return text.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/)
+    .filter(w => w.length > 2 && !AI_FILLER.has(w)).join(' ').trim();
+}
+async function aiFindVideos(q) {
+  const wait = aiSay(q ? ('🔍 "' + q + '" dhund raha hun...') : '🔥 Trending la raha hun...');
+  try {
+    const url = q ? '/api/search?site=all&page=1&q=' + encodeURIComponent(q) : '/api/trending?page=1';
+    const r = await fetch(url);
+    const j = await r.json();
+    const vids = (j.results || []).filter(v => v.embedUrl || v.pagePath || v.file).slice(0, 6);
+    wait.remove();
+    if (!vids.length) { aiSay('Bhai, is naam ki videos nahi mili 😕 Kuch aur likh kar try karo, maslan kisi star ka naam ya category.'); return; }
+    aiSay('Ye lo bhai, ' + vids.length + ' videos mili hain. Kisi par bhi dabao, yahin chal jayegi 👇');
+    const grid = document.createElement('div');
+    grid.className = 'aivids';
+    vids.forEach(v => {
+      const c = document.createElement('div');
+      c.className = 'aivid';
+      const img = document.createElement('img');
+      img.loading = 'lazy'; img.src = v.thumb || ''; img.alt = '';
+      const t = document.createElement('div');
+      t.textContent = (v.title || 'Video').slice(0, 60);
+      c.appendChild(img); c.appendChild(t);
+      c.onclick = () => { aiOv.classList.remove('open'); play(v); };
+      grid.appendChild(c);
+    });
+    aiMsgs.appendChild(grid);
+    aiMsgs.scrollTop = aiMsgs.scrollHeight;
+  } catch(e) {
+    wait.remove();
+    aiSay('Bhai, abhi search nahi ho rahi 😕 Thodi der baad phir try karo.');
+  }
+}
+async function aiReply(text) {
+  const q = aiQuery(text);
+  const wantsVideo = q.length > 0 && /(video|dikha|chala|dhund|search|lao|chahiye|chaiye)/i.test(text) || (q.split(' ').length >= 1 && q.length > 3 && !aiEngine);
+  if (wantsVideo && q) return aiFindVideos(q);
+  if (/trending|best|top|achi|nayi|new/i.test(text)) return aiFindVideos('');
+  if (aiEngine) {
+    const wait = aiSay('🤔 Soch raha hun...');
+    try {
+      aiHistory.push({ role: 'user', content: text });
+      const out = await aiEngine.chat.completions.create({ messages: aiHistory.slice(-8), temperature: 0.8, max_tokens: 160 });
+      const ans = (out.choices[0].message.content || '').trim() || 'Hmm bhai, samajh nahi aya 😅';
+      aiHistory.push({ role: 'assistant', content: ans });
+      wait.textContent = ans;
+    } catch(e) { wait.textContent = 'Bhai, AI model se jawab nahi aya 😕 Videos mangni hain to naam likh do.'; }
+    aiMsgs.scrollTop = aiMsgs.scrollHeight;
+    return;
+  }
+  aiSay('Bhai, abhi mein sirf videos dhund sakta hun 😎 Jo chahiye wo likh do, maslan "beach wali videos" ya kisi star ka naam. Chat karni hai to upar 🧠 wala button dabao, asli AI model load ho jayega (free, browser ke andar).');
+}
+function aiSend() {
+  const text = aiInput.value.trim();
+  if (!text) return;
+  aiInput.value = '';
+  aiSay(text, 'me');
+  aiReply(text);
+}
+document.getElementById('aisend').onclick = aiSend;
+aiInput.addEventListener('keydown', e => { if (e.key === 'Enter') aiSend(); });
+
+document.getElementById('aiload').onclick = async () => {
+  if (aiEngine) { aiSay('🧠 AI model pehle se load hai bhai, bas likho!'); return; }
+  if (aiLoading) return;
+  if (!navigator.gpu) {
+    aiSay('Bhai, tumhare browser mein WebGPU nahi hai, is liye AI model nahi chal sakta 😕 PC par Chrome mein try karo. Videos dhundna phir bhi chalega, bas naam likh do.');
+    return;
+  }
+  aiLoading = true;
+  const wait = aiSay('🧠 AI model download ho raha hai (pehli dafa kuch sau MB, phir save ho jayega)... 0%');
+  try {
+    const webllm = await import('https://esm.run/@mlc-ai/web-llm');
+    aiEngine = await webllm.CreateMLCEngine('Qwen2.5-0.5B-Instruct-q4f16_1-MLC', {
+      initProgressCallback: p => { wait.textContent = '🧠 AI model load ho raha hai... ' + Math.round((p.progress || 0) * 100) + '%'; }
+    });
+    wait.textContent = '✅ AI model tayyar hai bhai! Ab mujh se chat karo, ya videos mango 😎';
+  } catch(e) {
+    wait.textContent = 'Bhai, AI model load nahi hua 😕 Shayad device kamzor hai ya net slow hai. Videos dhundna phir bhi chalega — bas naam likh do.';
+  }
+  aiLoading = false;
+};
 </script>
+
+<div id="aiov">
+  <div id="aihead">
+    <b>🤖 AI dost</b>
+    <span style="flex:1"></span>
+    <button id="aiload">🧠 Asli AI model load karo (free)</button>
+    <button id="aiclose" class="navbtn">✕ Band karo</button>
+  </div>
+  <div id="aimsgs"></div>
+  <div id="airow">
+    <input id="aiinput" placeholder="Likho... maslan: mujhe beach wali videos dikhao" autocomplete="off">
+    <button id="aisend">Bhejo</button>
+  </div>
+</div>
 </body>
 </html>
