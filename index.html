@@ -108,6 +108,7 @@
     <button class="navbtn" id="randbtn">🎲 Random</button>
     <button class="navbtn" id="installbtn">📱 App lagao</button>
     <button class="navbtn" id="aibtn">💋 Zara AI dost</button>
+    <button class="navbtn" id="lustbtn">🔥 Lust Hub</button>
   </div>
 </header>
 
@@ -139,6 +140,16 @@
 </div>
 
 <script src="/hls.min.js"></script>
+
+
+<div id="lustov" style="position:fixed;inset:0;background:rgba(8,8,12,.96);z-index:61;display:none;flex-direction:column">
+  <div style="display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #2c2c35">
+    <b>🔥 Lust Hub</b>
+    <span style="flex:1"></span>
+    <button id="lustclose" class="navbtn">✕ Band karo</button>
+  </div>
+  <iframe id="lustframe" title="Lust Hub" style="flex:1;width:100%;border:0;background:#111" allow="microphone; camera"></iframe>
+</div>
 
 <div id="aiov">
   <div id="aihead">
@@ -718,6 +729,15 @@ document.getElementById('aiload').onclick = async () => {
   }
   aiLoading = false;
 };
+
+// ---------- Lust Hub embed ----------
+const lustOv = document.getElementById('lustov');
+document.getElementById('lustbtn').onclick = () => {
+  const f = document.getElementById('lustframe');
+  if (!f.src) f.src = 'https://cdn.botpress.cloud/webchat/v3.6/shareable.html?configUrl=https://files.bpcontent.cloud/2025/07/03/21/20250703213246-D7VPP6N9.json';
+  lustOv.style.display = 'flex';
+};
+document.getElementById('lustclose').onclick = () => { lustOv.style.display = 'none'; };
 </script>
 
 </body>
