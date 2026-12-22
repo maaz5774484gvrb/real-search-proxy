@@ -363,7 +363,12 @@ async function fetchIgooned(url){
 // 2026-12-22: fetch and curl both fail). Those fall back to our own
 // Cloudflare copy, which iGOONED answers fine.
 async function igoonedViaPages(path){
-  const d=await fetchJson('https://sangooned.pages.dev'+path);
+  // Cloudflare copy first; its iGOONED fetch depends on the colo the
+  // request lands in, so fall through to the Railway copy when empty.
+  let d=await fetchJson('https://sangooned.pages.dev'+path).catch(()=>null);
+  if(!d || !(d.results||[]).length){
+    d=await fetchJson('https://real-search-proxy-production.up.railway.app'+path).catch(()=>d);
+  }
   const results=(d && d.results) || [];
   for(const r of results){
     if(r.thumb && r.thumb.startsWith('/api/thumb?url=')){
