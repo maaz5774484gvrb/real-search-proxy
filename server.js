@@ -351,15 +351,23 @@ function parseIgooned(html){
   }
   return out;
 }
+async function fetchIgooned(url){
+  // Some hosts (Codespace) get a bot-check page via fetch; curl's default
+  // UA passes, same trick as XVideos/XNXX.
+  let html=await fetchText(url).catch(()=>'');
+  if(!html.includes('post-thumbnail')) html=await fetchViaCurl(url).catch(()=>'');
+  if(!html.includes('post-thumbnail')) throw new Error('iGOONED blocked');
+  return html;
+}
 async function searchIgooned(q,page){
   const url=q?`https://igooned.com/?s=${encodeURIComponent(q)}&paged=${page}`
              :(page>1?`https://igooned.com/page/${page}/`:'https://igooned.com/');
-  const html=await fetchText(url);
+  const html=await fetchIgooned(url);
   return {total:0, results:parseIgooned(html)};
 }
 async function igoonedPics(page){
   const url=page>1?`https://igooned.com/picture/page/${page}/`:'https://igooned.com/picture/';
-  const html=await fetchText(url);
+  const html=await fetchIgooned(url);
   return parseIgooned(html);
 }
 
