@@ -23,7 +23,7 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 // Hosts the /proxy endpoint is allowed to fetch from (suffix match).
 // Override with ALLOW_HOSTS=example.com,other.com
 const ALLOW_HOSTS = (process.env.ALLOW_HOSTS ||
-  'eporner.com,redtube.com,rdtcdn.com,pornhub.com,phncdn.com,xvideos.com,xvideos-cdn.com,xnxx.com,xnxx-cdn.com,redgifs.com'
+  'eporner.com,redtube.com,rdtcdn.com,pornhub.com,phncdn.com,xvideos.com,xvideos-cdn.com,xnxx.com,xnxx-cdn.com,redgifs.com,igooned.com'
 ).split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 
 function hostAllowed(hostname) {
@@ -327,19 +327,55 @@ async function searchRedgifs(q, page) {
   };
 }
 
-const SOURCES = { eporner: searchEporner, pornhub: searchPornhub, xvideos: searchXvideos, xnxx: searchXnxx, redgifs: searchRedgifs };
+
+// iGOONED: aggregates Reddit goon-community pics/videos. Reddit itself
+// blocks server requests (403, re-verified 2026-12-22); this mirror is
+// reachable and its media is direct MP4/WebP on cdn.igooned.com.
+function decodeEnt(s){return String(s||'').replace(/&#0?39;/g,"'").replace(/&quot;/g,'"').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');}
+function parseIgooned(html){
+  const out=[]; const seen=new Set();
+  const re=/<a class="post-thumbnail[^"]*"[^>]*href="([^"]+)"([^>]*)>([\s\S]*?)<\/a>/g;
+  let m;
+  while((m=re.exec(html)) && out.length<24){
+    const href=m[1], attrs=m[2], inner=m[3];
+    if(seen.has(href)) continue; seen.add(href);
+    const dv=attrs.match(/data-video="([^"]+)"/);
+    const img=inner.match(/src="([^"]+)"/);
+    const alt=inner.match(/alt="([^"]*)"/);
+    const thumb=img?img[1]:null;
+    const isPic=!dv;
+    out.push({source:'iGOONED', id:href, title:decodeEnt(alt?alt[1]:'').trim()||'Goon post',
+      url:href, embedUrl:null, file:dv?dv[1]:null,
+      image:isPic&&thumb?thumb.replace(/-thumbnail(-icon)?\./,'.'):null,
+      kind:isPic?'pic':'video', duration:'', views:0, rating:null, thumb});
+  }
+  return out;
+}
+async function searchIgooned(q,page){
+  const url=q?`https://igooned.com/?s=${encodeURIComponent(q)}&paged=${page}`
+             :(page>1?`https://igooned.com/page/${page}/`:'https://igooned.com/');
+  const html=await fetchText(url);
+  return {total:0, results:parseIgooned(html)};
+}
+async function igoonedPics(page){
+  const url=page>1?`https://igooned.com/picture/page/${page}/`:'https://igooned.com/picture/';
+  const html=await fetchText(url);
+  return parseIgooned(html);
+}
+
+const SOURCES = { eporner: searchEporner, pornhub: searchPornhub, xvideos: searchXvideos, xnxx: searchXnxx, redgifs: searchRedgifs, igooned: searchIgooned };
 
 // Latest videos for the home page (no query). EPorner supports order=latest
 // with an empty query; RedTube returns newest with an empty search. Pornhub's
 // API returns nothing for an empty search, so it is not part of the home feed.
 async function handleLatest(req, res, params) {
   const page = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
-  const settled = await Promise.allSettled([searchEporner('', page, 'latest'), searchXvideos('', page), searchXnxx('', page)]);
+  const settled = await Promise.allSettled([searchEporner('', page, 'latest'), searchXvideos('', page), searchXnxx('', page), searchIgooned('', page).then(r => ({ total: 0, results: r.results.slice(0, 10) }))]);
   const failedSources = [];
   let total = 0; const buckets = [];
   settled.forEach((s, i) => {
     if (s.status === 'fulfilled') { total += s.value.total || 0; buckets.push(s.value.results); }
-    else failedSources.push(['eporner', 'xvideos', 'xnxx'][i]);
+    else failedSources.push(['eporner', 'xvideos', 'xnxx', 'igooned'][i]);
   });
   const merged = [];
   for (let i = 0; ; i++) {
@@ -349,6 +385,24 @@ async function handleLatest(req, res, params) {
   }
   for (const r of merged) if (r.thumb) r.thumb = `/api/thumb?url=${encodeURIComponent(r.thumb)}`;
   sendJson(res, 200, { ok: true, mode: 'latest', page, totalCount: total, failedSources, count: merged.length, results: merged });
+}
+
+async function handleGoonFeed(req, res, params) {
+  const page = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
+  const settled = await Promise.allSettled([searchIgooned('', page), igoonedPics(page)]);
+  const failedSources = []; const buckets = [];
+  settled.forEach((s, i) => {
+    if (s.status === 'fulfilled') buckets.push(i === 0 ? s.value.results : s.value);
+    else failedSources.push('igooned');
+  });
+  const merged = [];
+  for (let i = 0; ; i++) {
+    let added = false;
+    for (const b of buckets) if (b[i]) { merged.push(b[i]); added = true; }
+    if (!added) break;
+  }
+  for (const r of merged) if (r.thumb) r.thumb = `/api/thumb?url=${encodeURIComponent(r.thumb)}`;
+  sendJson(res, 200, { ok: true, mode: 'goonfeed', page, totalCount: merged.length, failedSources, count: merged.length, results: merged });
 }
 
 async function handleTrending(req, res, params) {
@@ -609,6 +663,7 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/api/category') return await handleCategoryBrowse(req, res, u.searchParams);
     if (u.pathname === '/api/latest') return await handleLatest(req, res, u.searchParams);
     if (u.pathname === '/api/trending') return await handleTrending(req, res, u.searchParams);
+    if (u.pathname === '/api/goonfeed') return await handleGoonFeed(req, res, u.searchParams);
     if (u.pathname === '/api/myip') { const info = await fetchJson('https://ipinfo.io/json'); return sendJson(res, 200, { ok: true, serverLocation: info }); }
     if (u.pathname === '/api/stream') return await handleStream(req, res, u.searchParams);
     if (u.pathname === '/api/hls') return await handleHls(req, res, u.searchParams);

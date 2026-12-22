@@ -105,6 +105,7 @@
     <button class="navbtn" id="favbtn">❤️ Pasandeeda</button>
     <button class="navbtn" id="histbtn">🕐 History</button>
     <button class="navbtn" id="trendbtn">🔥 Trending</button>
+    <button class="navbtn" id="goonbtn">🖼️ Goon Feed</button>
     <button class="navbtn" id="randbtn">🎲 Random</button>
     <button class="navbtn" id="installbtn">📱 App lagao</button>
     <button class="navbtn" id="aibtn">💋 Gonny AI dost</button>
@@ -195,6 +196,8 @@ function render(d, reset){
     ? d.listLabel || ''
     : mode === 'trending'
     ? `🔥 Trending — ${d.count} videos dikh rahe hain`
+    : mode === 'goonfeed'
+    ? `🖼️ Goon Feed — ${d.count} pics/videos dikh rahe hain`
     : mode === 'category'
     ? `📂 ${lastCat.name} — ${d.count} videos dikh rahe hain` + (d.failedSources.length? ` (fail: ${d.failedSources.join(', ')})` : '')
     : `${d.totalCount.toLocaleString()} results mile — ${d.count} dikh rahe hain` + (d.failedSources.length? ` (fail: ${d.failedSources.join(', ')})` : '');
@@ -204,7 +207,7 @@ function render(d, reset){
       <div class="b">
       <h3>${esc(v.title)}</h3>
       <div class="meta"><span>⏱ ${esc(v.duration||'')}</span>${v.rating?`<span>★ ${v.rating}%</span>`:''}<span>👁 ${Number(v.views||0).toLocaleString()}</span></div>
-      <div class="btnrow"><button class="play">▶ Play here</button><button class="multiadd" title="Multi-Play mein dalo">➕ Multi</button><button class="favbtn" title="Pasandeeda mein dalo">🤍</button></div></div>`;
+      <div class="btnrow"><button class="play">${v.kind==='pic'?'🖼️ Pic dekho':'▶ Play here'}</button><button class="multiadd" title="Multi-Play mein dalo">➕ Multi</button><button class="favbtn" title="Pasandeeda mein dalo">🤍</button></div></div>`;
     card.querySelector('.play').onclick = () => play(v);
     card.querySelector('.multiadd').onclick = () => addMulti(v);
     const fb = card.querySelector('.favbtn');
@@ -261,7 +264,9 @@ function play(v){
   saveHistory(v);
   document.getElementById('mtitle').textContent = v.title;
   document.getElementById('qrow').style.display = 'none';
-  if (v.file) {
+  if (v.kind === 'pic' && v.image) {
+    document.getElementById('framewrap').innerHTML = `<img src="/proxy?url=${encodeURIComponent(v.image)}" onerror="this.onerror=null;this.src='${esc(v.thumb||'')}'" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000" alt="">`;
+  } else if (v.file) {
     // Direct MP4 (e.g. RedGIFs) proxied through this server.
     document.getElementById('framewrap').innerHTML = `<video controls autoplay playsinline loop src="/proxy?url=${encodeURIComponent(v.file)}" style="position:absolute;inset:0;width:100%;height:100%;background:#000"></video>`;
   } else if (v.pagePath) {
@@ -300,7 +305,7 @@ function play(v){
 document.getElementById('close').onclick = () => { if(window._hls){ try{window._hls.destroy();}catch(e){} window._hls=null; } document.getElementById('modal').style.display='none'; document.getElementById('framewrap').innerHTML=''; };
 document.getElementById('go').onclick = () => search(true);
 document.getElementById('q').addEventListener('keydown', e => { if(e.key==='Enter') search(true); });
-moreBtn.onclick = () => { page++; if(mode==='latest') loadLatest(false); else if(mode==='trending') loadTrending(false); else if(mode==='category') loadCategoryPage(false); else if(mode==='list') moreBtn.style.display='none'; else search(false); };
+moreBtn.onclick = () => { page++; if(mode==='latest') loadLatest(false); else if(mode==='trending') loadTrending(false); else if(mode==='goonfeed') loadGoonFeed(false); else if(mode==='category') loadCategoryPage(false); else if(mode==='list') moreBtn.style.display='none'; else search(false); };
 
 // ---------- Categories ----------
 let lastCat = null;
@@ -451,7 +456,7 @@ document.getElementById('multigo').onclick = () => {
 
 // ---------- Pasandeeda / History / Trending / Random ----------
 const vidKey = v => (v.source || '') + '|' + (v.id || v.pagePath || v.embedUrl || v.file || v.title);
-const slimVid = v => ({ source: v.source, id: v.id, title: v.title, thumb: v.thumb, duration: v.duration, views: v.views, rating: v.rating, embedUrl: v.embedUrl, pagePath: v.pagePath, file: v.file, url: v.url });
+const slimVid = v => ({ source: v.source, id: v.id, title: v.title, thumb: v.thumb, duration: v.duration, views: v.views, rating: v.rating, embedUrl: v.embedUrl, pagePath: v.pagePath, file: v.file, url: v.url, kind: v.kind, image: v.image });
 function loadList(key){ try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch(e){ return []; } }
 function storeList(key, arr){ try { localStorage.setItem(key, JSON.stringify(arr)); } catch(e){} }
 function isFav(v){ return loadList('sg_favs').some(x => vidKey(x) === vidKey(v)); }
@@ -498,6 +503,17 @@ async function loadTrending(reset = true){
   if (reset) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 document.getElementById('trendbtn').onclick = () => loadTrending(true);
+async function loadGoonFeed(reset = true){
+  mode = 'goonfeed';
+  if (reset) { page = 1; grid.innerHTML = ''; statusEl.textContent = '🖼️ Goon Feed load ho rahi hai...'; }
+  try {
+    const r = await fetch(`/api/goonfeed?page=${page}`);
+    const d = await r.json();
+    render(d, reset);
+  } catch(e) { statusEl.textContent = 'Goon Feed load fail ho gayi — thodi der baad phir try karo.'; }
+  if (reset) window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+document.getElementById('goonbtn').onclick = () => loadGoonFeed(true);
 document.getElementById('randbtn').onclick = async () => {
   statusEl.textContent = '🎲 Random video dhund raha hoon...';
   try {
