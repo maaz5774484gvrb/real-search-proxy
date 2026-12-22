@@ -359,16 +359,40 @@ async function fetchIgooned(url){
   if(!html.includes('post-thumbnail')) throw new Error('iGOONED blocked');
   return html;
 }
+// Some hosts' IPs are blocked by iGOONED entirely (Codespace, verified
+// 2026-12-22: fetch and curl both fail). Those fall back to our own
+// Cloudflare copy, which iGOONED answers fine.
+async function igoonedViaPages(path){
+  const d=await fetchJson('https://sangooned.pages.dev'+path);
+  const results=(d && d.results) || [];
+  for(const r of results){
+    if(r.thumb && r.thumb.startsWith('/api/thumb?url=')){
+      try{ r.thumb=decodeURIComponent(r.thumb.slice('/api/thumb?url='.length)); }catch(e){}
+    }
+  }
+  return results;
+}
 async function searchIgooned(q,page){
   const url=q?`https://igooned.com/?s=${encodeURIComponent(q)}&paged=${page}`
              :(page>1?`https://igooned.com/page/${page}/`:'https://igooned.com/');
-  const html=await fetchIgooned(url);
-  return {total:0, results:parseIgooned(html)};
+  try{
+    const html=await fetchIgooned(url);
+    return {total:0, results:parseIgooned(html)};
+  }catch(e){
+    const results=q
+      ? await igoonedViaPages(`/api/search?site=igooned&q=${encodeURIComponent(q)}&page=${page}`)
+      : (await igoonedViaPages(`/api/goonfeed?page=${page}`)).filter(r=>r.kind!=='pic');
+    return {total:0, results};
+  }
 }
 async function igoonedPics(page){
   const url=page>1?`https://igooned.com/picture/page/${page}/`:'https://igooned.com/picture/';
-  const html=await fetchIgooned(url);
-  return parseIgooned(html);
+  try{
+    const html=await fetchIgooned(url);
+    return parseIgooned(html);
+  }catch(e){
+    return (await igoonedViaPages(`/api/goonfeed?page=${page}`)).filter(r=>r.kind==='pic');
+  }
 }
 
 const SOURCES = { eporner: searchEporner, pornhub: searchPornhub, xvideos: searchXvideos, xnxx: searchXnxx, redgifs: searchRedgifs, igooned: searchIgooned };
