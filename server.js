@@ -594,6 +594,13 @@ async function handleProxy(req, res, params) {
   let upstream;
   try {
     upstream = await fetch(u.toString(), { headers, redirect: 'follow' });
+    // iGOONED's CDN 403s some hosts' IPs for MP4s (Codespace, verified
+    // 2026-12-22); stream those through the Railway copy instead.
+    if (upstream.status === 403 && u.hostname.endsWith('igooned.com') && !params.get('via')) {
+      const via = 'https://real-search-proxy-production.up.railway.app/proxy?via=1&url=' + encodeURIComponent(target);
+      const retry = await fetch(via, { headers: req.headers.range ? { Range: req.headers.range } : {}, redirect: 'follow' }).catch(() => null);
+      if (retry && retry.status < 400) upstream = retry;
+    }
   } catch (e) {
     return sendJson(res, 502, { ok: false, error: 'Upstream fetch failed: ' + e.message });
   }
